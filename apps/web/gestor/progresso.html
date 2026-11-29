@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/layout.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/pages/gestor.css">
+  <title>Progresso · Segmenta Studio</title>
+</head>
+<body data-role="gestor" data-page="progresso">
+  <main class="page page--gestor">
+    <div class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-title">Progresso</h1>
+        <p class="page-subtitle">Acompanhe o andamento das avaliações por lote e por avaliador.</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn btn--primary" href="lotes.html">Novo lote</a>
+      </div>
+    </div>
+
+    <div class="field project-picker">
+        <label class="field__label" for="f-projeto">Projeto</label>
+        <select class="select" id="f-projeto" name="projeto"></select>
+      </div>
+
+    <section class="overall" aria-labelledby="geral-title">
+      <h2 class="sr-only" id="geral-title">Progresso geral</h2>
+      <div class="overall__row">
+        <span class="overall__label">Progresso geral</span>
+        <span class="overall__count" id="overall-count">—</span>
+      </div>
+      <div class="overall__row">
+        <span class="overall__percent" id="overall-percent">0%</span>
+      </div>
+      <div class="progress" id="overall-bar" role="progressbar" aria-label="Progresso geral" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+        <span class="progress__bar"></span>
+      </div>
+    </section>
+
+    <section aria-label="Resumo por situação">
+      <div class="stat-grid">
+        <article class="stat-card"><p class="stat-card__label">Pendentes</p><p class="stat-card__value" id="stat-pending">0</p></article>
+        <article class="stat-card"><p class="stat-card__label">Em andamento</p><p class="stat-card__value" id="stat-progress">0</p></article>
+        <article class="stat-card"><p class="stat-card__label">Prontas p/ validação</p><p class="stat-card__value" id="stat-ready">1</p></article>
+        <article class="stat-card"><p class="stat-card__label">Congeladas</p><p class="stat-card__value" id="stat-done">0</p></article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="lotes-title">
+      <div class="section__head">
+        <p class="field__error" id="gestor-error" role="alert" hidden></p>
+      <h2 class="section__title" id="lotes-title">Progresso por lote</h2>
+        <a class="section__link" href="lotes.html">Gerenciar lotes</a>
+      </div>
+      <div class="table-wrap">
+        <table class="table table--gestor">
+          <thead>
+            <tr>
+              <th scope="col">Lote</th>
+              <th scope="col" class="num">Imagens</th>
+              <th scope="col" class="num">Pendentes</th>
+              <th scope="col" class="num">Em andamento</th>
+              <th scope="col" class="num">Prontas</th>
+              <th scope="col">Progresso</th>
+            </tr>
+          </thead>
+          <tbody id="batches-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="aval-title">
+      <div class="section__head">
+        <h2 class="section__title" id="aval-title">Desempenho por avaliador</h2>
+        <a class="section__link" href="atribuicao.html">Atribuir lotes</a>
+      </div>
+      <div class="table-wrap">
+        <table class="table table--gestor">
+          <thead>
+            <tr>
+              <th scope="col">Avaliador</th>
+              <th scope="col" class="num">Atribuídas</th>
+              <th scope="col" class="num">Finalizadas</th>
+              <th scope="col" class="num">Em andamento</th>
+            </tr>
+          </thead>
+          <tbody id="evaluators-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/api/client.js"></script>
+  <script src="../assets/js/api/session.js"></script>
+  <script src="../assets/js/api/repo.js"></script>
+  <script src="../assets/js/gestor-common.js"></script>
+  <script src="../assets/js/layout.js"></script>
+  <script src="../assets/js/pages/gestor-progresso.js"></script>
+</body>
+</html>
