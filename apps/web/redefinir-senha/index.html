@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nova senha · Segmenta Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/layout.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/pages/login.css">
+</head>
+<body class="login">
+  <div class="login__panel">
+    <header class="login__header">
+      <span class="brand">
+        <span class="brand__mark">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="#fff" stroke-width="2"/></svg>
+        </span>
+        <span class="brand__name">Segmenta Studio</span>
+      </span>
+    </header>
+
+    <main class="login__main">
+      <form class="login__form" id="reset-form" novalidate>
+        <div class="login__intro">
+          <h1 class="page-title">Criar nova senha</h1>
+          <p class="page-subtitle" id="subtitle">Escolha uma senha com no mínimo 8 caracteres.</p>
+        </div>
+        <div class="login__fields">
+          <div class="field">
+            <label class="field__label" for="senha">Nova senha</label>
+            <input class="input" id="senha" name="senha" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required>
+            <p class="field__error" id="senha-error" hidden></p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="confirma">Confirmar senha</label>
+            <input class="input" id="confirma" name="confirma" type="password" autocomplete="new-password" required>
+            <p class="field__error" id="confirma-error" hidden></p>
+          </div>
+        </div>
+        <div class="login__actions">
+          <p class="field__error" id="form-error" role="alert" hidden></p>
+          <button class="btn btn--primary btn--lg btn--block" type="submit" id="submit">Salvar senha</button>
+          <a class="login__back" href="../index.html">Voltar ao login</a>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <aside class="login__art">
+    <img class="login__art-img" src="../assets/img/login-art.svg" alt="">
+    <p class="login__tagline">Anotação cega de imagens Segmenta Studio</p>
+  </aside>
+
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/api/client.js"></script>
+  <script src="../assets/js/api/session.js"></script>
+  <script src="../assets/js/pages/redefinir-senha.js"></script>
+</body>
+</html>

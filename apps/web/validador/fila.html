@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/layout.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/pages/validador.css">
+  <title>Fila de validação · Segmenta Studio</title>
+</head>
+<body data-role="validador" data-page="fila">
+  <main class="page page--fila">
+    <div class="page-head">
+      <div class="page-head__text">
+        <div class="title-row">
+          <h1 class="page-title">Fila de validação</h1>
+          <span class="badge" id="fila-count">0 aguardando</span>
+        </div>
+        <p class="page-subtitle">Lâminas com análises concluídas, prontas para comparação e validação.</p>
+      </div>
+    </div>
+
+    <div class="field fila-search">
+      <label class="field__label visually-hidden" for="fila-busca">Buscar lâmina</label>
+      <input class="input" type="search" id="fila-busca" placeholder="Código da lâmina (ex.: LT01-0044)" autocomplete="off">
+    </div>
+
+    <section aria-label="Lâminas aguardando validação">
+      <ul class="slide-list" id="fila-lista"></ul>
+      <p class="empty" id="fila-vazio" hidden>Nenhuma lâmina encontrada.</p>
+      <p class="field__error" id="fila-erro" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/api/client.js"></script>
+  <script src="../assets/js/api/session.js"></script>
+  <script src="../assets/js/api/repo.js"></script>
+  <script src="../assets/js/api/metrics.js"></script>
+  <script src="../assets/js/layout.js"></script>
+  <script src="../assets/js/modal.js"></script>
+  <script src="../assets/js/toast.js"></script>
+  <script src="../assets/js/pages/validador-fila.js"></script>
+</body>
+</html>

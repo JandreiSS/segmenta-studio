@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/layout.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/pages/avaliador.css">
+  <title>Minha fila · Segmenta Studio</title>
+</head>
+<body data-role="avaliador" data-page="fila">
+  <main class="page page--fila">
+    <div class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-title">Minha fila</h1>
+        <p class="page-subtitle">Lâminas atribuídas a você para anotação de núcleos Ki-67.</p>
+      </div>
+    </div>
+
+    <div class="queue-tabs" role="tablist" aria-label="Situação das lâminas">
+      <button type="button" class="queue-tabs__tab" role="tab" id="tab-pendentes" aria-selected="true" aria-controls="queue-list" data-filter="pendente">
+        Pendentes <span class="queue-tabs__count" id="count-pendentes">0</span>
+      </button>
+      <button type="button" class="queue-tabs__tab" role="tab" id="tab-avaliadas" aria-selected="false" aria-controls="queue-list" data-filter="avaliada" tabindex="-1">
+        Avaliadas <span class="queue-tabs__count" id="count-avaliadas">0</span>
+      </button>
+    </div>
+
+    <form class="queue-filters" role="search" id="queue-filters" onsubmit="return false">
+      <div class="field queue-filters__search">
+        <label class="sr-only" for="queue-search">Código ou lote</label>
+        <input class="input" type="search" id="queue-search" placeholder="Código ou lote" autocomplete="off">
+      </div>
+      <div class="field queue-filters__lot">
+        <label class="sr-only" for="queue-lot">Lote</label>
+        <select class="select" id="queue-lot"><option value="">Todos os lotes</option></select>
+      </div>
+    </form>
+
+    <section aria-labelledby="tab-pendentes" id="queue-panel">
+      <ul class="queue-list" id="queue-list"></ul>
+      <p class="queue-empty" id="queue-empty" hidden>Nenhuma lâmina encontrada.</p>
+      <p class="field__error" id="queue-error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/api/client.js"></script>
+  <script src="../assets/js/api/session.js"></script>
+  <script src="../assets/js/api/repo.js"></script>
+  <script src="../assets/js/layout.js"></script>
+  <script src="../assets/js/pages/avaliador-fila.js"></script>
+</body>
+</html>

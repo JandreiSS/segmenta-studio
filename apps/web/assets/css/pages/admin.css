@@ -1,0 +1,236 @@
+/* ==========================================================================
+   Telas do perfil Administrador — Projetos e Log
+   ========================================================================== */
+
+/* ---------- Projetos ---------- */
+.page--projetos {
+  padding-inline: 40px;
+  padding-bottom: 60px;
+}
+
+.project-list__items {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.project-card {
+  --project-card-border: #b3bac8; /* sem token equivalente em tokens.css */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 40px;
+  padding: 24px 28px;
+  border: 1px solid var(--project-card-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-white);
+}
+
+.project-card__main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 327px;
+}
+
+.project-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--color-navy);
+}
+
+.project-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.project-card__name {
+  font-size: 20px;
+  font-weight: var(--fw-extrabold);
+  line-height: 24px;
+  letter-spacing: -0.4px;
+  color: var(--color-black);
+}
+
+.project-card__code {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.36px;
+  color: var(--color-muted);
+}
+
+.project-card__desc {
+  padding-top: 2px;
+  font-size: var(--fs-base);
+  line-height: 21px;
+  color: var(--color-muted);
+}
+
+.project-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.project-card__meta dt {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--color-muted);
+}
+
+.project-card__meta dd {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  color: var(--color-black);
+}
+
+.project-card__meta--manager { width: 287px; }
+.project-card__meta--lots { min-width: 48px; }
+.project-card__meta--date { min-width: 88px; }
+
+.project-card__status {
+  min-width: 56px;
+  padding-right: 8px;
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Log: filtros ---------- */
+.page--log {
+  gap: 32px;
+  padding-bottom: 100px;
+}
+
+.log-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 24px;
+  padding-top: 16px;
+}
+
+.log-filters .field {
+  gap: 10px;
+}
+
+/* ---------- Log: tabela ---------- */
+.log-table {
+  padding-top: 32px;
+}
+
+.table--log {
+  min-width: 980px;
+}
+
+.table--log th {
+  padding-bottom: 17px;
+}
+
+.table--log td {
+  padding-block: 22px 23px;
+  font-size: var(--fs-base);
+  color: var(--color-ink);
+  vertical-align: middle;
+}
+
+.table--log .table__primary {
+  font-weight: var(--fw-semibold);
+  color: var(--color-black);
+}
+
+.table--log td.log-action .table__primary {
+  font-weight: var(--fw-bold);
+}
+
+.log-hash {
+  font-size: var(--fs-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.log-empty {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+/* ---------- Paginação ---------- */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pagination__info {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--color-muted);
+}
+
+.pagination__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pagination__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-button);
+  border-radius: var(--radius-sm);
+  background: var(--color-white);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--color-black);
+}
+
+.pagination__btn:hover:not(:disabled):not([aria-current="page"]) {
+  background: var(--color-surface-selected);
+}
+
+.pagination__btn--wide {
+  padding: 0 16px;
+}
+
+.pagination__btn--prev:disabled {
+  color: var(--color-placeholder);
+  cursor: not-allowed;
+}
+
+.pagination__btn--next {
+  border-color: var(--color-navy);
+  color: var(--color-navy);
+}
+
+.pagination__btn--next:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pagination__btn[aria-current="page"] {
+  border-color: var(--color-navy);
+  background: var(--color-navy);
+  color: var(--color-white);
+  font-weight: var(--fw-bold);
+}
+
+.pagination__gap {
+  width: 24px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--color-muted);
+}

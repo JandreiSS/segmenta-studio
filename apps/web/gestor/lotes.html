@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/layout.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/pages/gestor.css">
+  <title>Lotes · Segmenta Studio</title>
+</head>
+<body data-role="gestor" data-page="lotes">
+  <main class="page page--gestor">
+    <div class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-title">Lotes</h1>
+        <p class="page-subtitle">Organize as lâminas do projeto em lotes de avaliação.</p>
+      </div>
+      <div class="page-head__actions">
+        <button type="button" class="btn btn--secondary" data-modal-open="modal-upload">Upload de imagens</button>
+        <button type="button" class="btn btn--primary" data-modal-open="modal-lote">Novo lote</button>
+      </div>
+    </div>
+
+    <div class="field project-picker">
+        <label class="field__label" for="f-projeto">Projeto</label>
+        <select class="select" id="f-projeto" name="projeto"></select>
+      </div>
+
+    <section aria-label="Lista de lotes">
+      <ul class="lot-list" id="lot-list"></ul>
+      <p class="text-muted" id="lots-status">Carregando lotes…</p>
+      <p class="field__error" id="lots-error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <div class="modal" id="modal-upload" role="dialog" aria-modal="true" aria-labelledby="upload-title" hidden>
+    <form class="modal__dialog" id="form-upload" novalidate>
+      <header class="modal__header">
+        <div>
+          <h2 class="modal__title" id="upload-title">Upload de imagem</h2>
+          <p class="modal__subtitle">Envie lâminas para um lote do projeto.</p>
+        </div>
+        <button type="button" class="modal__close" data-modal-close aria-label="Fechar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="modal__body" id="upload-form-body">
+        <div class="field">
+          <label class="field__label" for="upload-lote">Lote</label>
+          <select class="select" id="upload-lote" name="lote"></select>
+        </div>
+        <div class="field">
+          <span class="field__label" id="upload-files-label">Imagens</span>
+          <label class="dropzone" id="dropzone" for="upload-input">
+            <svg class="dropzone__icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            <span class="dropzone__title">Clique ou arraste as imagens aqui</span>
+            <span class="dropzone__hint">JPG, PNG ou TIFF, até 50 MB cada. Metadados de texto (EXIF, XMP, IPTC) são removidos antes do envio.</span>
+            <input class="sr-only" type="file" id="upload-input" name="arquivos" accept="image/jpeg,image/png,image/tiff,.jpg,.jpeg,.png,.tif,.tiff" multiple aria-labelledby="upload-files-label">
+          </label>
+          <ul class="file-list" id="upload-files" aria-live="polite"></ul>
+          <p class="field__error" id="upload-error" role="alert" hidden>Selecione ao menos uma imagem.</p>
+        </div>
+      </div>
+      <div class="modal__body upload-result" id="upload-result" hidden>
+        <p class="modal__subtitle" id="upload-result-text"></p>
+        <div class="upload-result__stats">
+          <div class="stat-card"><p class="stat-card__label">Enviadas</p><p class="stat-card__value" id="res-ok">0</p></div>
+          <div class="stat-card"><p class="stat-card__label">Duplicadas</p><p class="stat-card__value" id="res-dup">0</p></div>
+          <div class="stat-card"><p class="stat-card__label">Recusadas</p><p class="stat-card__value" id="res-rej">0</p></div>
+        </div>
+      </div>
+      <footer class="modal__footer">
+        <button type="button" class="btn btn--secondary" data-modal-close id="upload-close">Fechar</button>
+        <button type="submit" class="btn btn--primary" id="upload-submit">Enviar imagens</button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="modal" id="modal-lote" role="dialog" aria-modal="true" aria-labelledby="lote-title" hidden>
+    <form class="modal__dialog" id="form-lote" novalidate>
+      <header class="modal__header">
+        <div>
+          <h2 class="modal__title" id="lote-title">Novo lote</h2>
+          <p class="modal__subtitle">O código (LT01, LT02…) é gerado automaticamente.</p>
+        </div>
+        <button type="button" class="modal__close" data-modal-close aria-label="Fechar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div class="modal__body">
+        <div class="field">
+          <label class="field__label" for="lote-nome">Nome do lote</label>
+          <input class="input" type="text" id="lote-nome" name="nome" required autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="field__label" for="lote-desc">Descrição <span class="field__label-note">· opcional</span></label>
+          <textarea class="textarea" id="lote-desc" name="descricao" rows="2"></textarea>
+        </div>
+        <div class="field">
+          <label class="field__label" for="lote-n">Avaliadores por imagem</label>
+          <select class="select" id="lote-n" name="n">
+            <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option>
+          </select>
+          <p class="field__hint">Com 2 ou mais, a imagem segue para validação cega depois que todos finalizam.</p>
+        </div>
+        <p class="field__error" id="lote-error" role="alert" hidden></p>
+      </div>
+      <footer class="modal__footer">
+        <button type="button" class="btn btn--secondary" data-modal-close>Cancelar</button>
+        <button type="submit" class="btn btn--primary">Criar lote</button>
+      </footer>
+    </form>
+  </div>
+
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/api/client.js"></script>
+  <script src="../assets/js/api/session.js"></script>
+  <script src="../assets/js/api/repo.js"></script>
+  <script src="../assets/js/api/sanitizer.js"></script>
+  <script src="../assets/js/api/upload.js"></script>
+  <script src="../assets/js/gestor-common.js"></script>
+  <script src="../assets/js/layout.js"></script>
+  <script src="../assets/js/modal.js"></script>
+  <script src="../assets/js/toast.js"></script>
+  <script src="../assets/js/pages/gestor-lotes.js"></script>
+</body>
+</html>
