@@ -253,6 +253,8 @@ export type RpcName =
   | 'add_project_member'
   | 'remove_project_member'
   | 'team_candidates'
+  | 'set_analysis_inclusion'
+  | 'removed_member_analyses'
   | 'get_analysis_draft'
   | 'discard_analysis_draft'
   | 'finalize_analysis'
@@ -396,6 +398,9 @@ export interface ComparisonResult {
     non_reagents: number;
     ki67_index: number | null;
     content_sha256: string;
+    /** R-27 */
+    evaluator_removed?: boolean;
+    counts?: boolean;
   }>;
   metrics: { min: number | null; max: number | null; delta_pp: number | null; median: number | null };
   result: Omit<DbConsensusResult, 'validator_id' | 'adopted_analysis_id' | 'adopted_version_id'> | null;

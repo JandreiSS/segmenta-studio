@@ -195,6 +195,9 @@ interface AppState {
   projectMembers: ProjectMember[];
   addProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result>;
   removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
+  /** R-27: decisões da gestão sobre análises de quem saiu (só na demonstração; no modo real ficam no banco). */
+  inclusionDecisions: Record<string, { include: boolean; justification: string; at: string }>;
+  decideAnalysisInclusion: (analysisId: string, include: boolean, justification: string) => Promise<Result>;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -340,6 +343,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     analyses: real ? [] : INITIAL_ANALYSES,
     auditLogs: real ? [] : INITIAL_AUDIT_LOGS,
     projectMembers: real ? [] : demoMembers(),
+    inclusionDecisions: {},
     imageHashes: {},
     validationIndices: {},
     imageVersions: {},
@@ -832,6 +836,20 @@ export const useAppStore = create<AppState>()((set, get) => {
       }));
       get().addAuditLog('EQUIPE_RETIRADA', 'batch', `${person?.name ?? 'Pessoa'} saiu da equipe de ${project?.name ?? 'projeto'} (${role}).`);
       return { ok: true, suspended };
+    },
+    decideAnalysisInclusion: async (analysisId, include, justification) => {
+      if (justification.trim().length < 10) return { ok: false, error: 'A decisão exige justificativa (mínimo de 10 caracteres).' };
+      if (real) {
+        try {
+          const res = await repo.setAnalysisInclusion(analysisId, include, justification.trim());
+          return res.ok ? { ok: true } : { ok: false, error: 'Acesso negado ou registro inexistente.' };
+        } catch (e) {
+          return { ok: false, error: errorText(e) };
+        }
+      }
+      set((s) => ({ inclusionDecisions: { ...s.inclusionDecisions, [analysisId]: { include, justification: justification.trim(), at: new Date().toISOString() } } }));
+      get().addAuditLog(include ? 'ANALISE_INCLUIDA_NO_RESULTADO' : 'ANALISE_EXCLUIDA_DO_RESULTADO', 'validation', justification.trim());
+      return { ok: true };
     },
     updateProject: async (projectId, patch) => {
       const project = get().projects.find((p) => p.id === projectId);

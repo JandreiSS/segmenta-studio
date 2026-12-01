@@ -452,6 +452,29 @@ export const removeProjectMember = (projectId: string, profileId: string, role: 
     p_project_id: projectId, p_profile_id: profileId, p_role: roleToDb(role), p_device: deviceLabel(),
   });
 
+/** R-27: análises finalizadas de quem saiu da equipe, para o gestor decidir se contam. */
+export interface RemovedMemberAnalysis {
+  analysis_id: string;
+  image_id: string;
+  image_code: string;
+  image_status: string;
+  blind_code: string;
+  evaluator_id: string;
+  evaluator_name: string;
+  finalized_at: string;
+  counts: boolean;
+  last_justification: string | null;
+  decided_at: string | null;
+}
+
+export const removedMemberAnalyses = (projectId: string) =>
+  rpc<RemovedMemberAnalysis[]>('removed_member_analyses', { p_project_id: projectId });
+
+export const setAnalysisInclusion = (analysisId: string, include: boolean, justification: string) =>
+  rpc<{ ok: boolean; error?: string }>('set_analysis_inclusion', {
+    p_analysis_id: analysisId, p_include: include, p_justification: justification, p_device: deviceLabel(),
+  });
+
 export interface ProjectPatch {
   name?: string;
   description?: string;

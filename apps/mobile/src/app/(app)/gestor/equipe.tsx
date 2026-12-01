@@ -1,18 +1,20 @@
-import { AlertTriangle, UserMinus, Users } from 'lucide-react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Scale, UserMinus, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Callout, Card, PageHeader } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
-import { Label, Segmented } from '@/components/ui/Field';
+import { Label, Segmented, TextField } from '@/components/ui/Field';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
-import { teamOf } from '@/data/repo';
+import { isDemo } from '@/data/mode';
+import { type RemovedMemberAnalysis, removedMemberAnalyses, teamOf } from '@/data/repo';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
 import { useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
-import type { ProjectMember, User } from '@/types';
+import type { Project, ProjectMember, User } from '@/types';
 import { useSubmitOnce } from '@/utils/submitGuard';
 
 type Role = ProjectMember['role'];
@@ -118,6 +120,8 @@ export default function TeamScreen() {
               onRemove={(user) => setRemoving({ user, role: r })}
             />
           ))}
+
+          <RemovedAnalyses project={project} />
         </View>
       ) : null}
 
@@ -164,6 +168,126 @@ function MemberList({ title, people, onRemove }: { title: string; people: User[]
       ) : (
         <Text className="font-sans text-[14px] text-ink-muted">Ninguém nesta função ainda.</Text>
       )}
+    </Card>
+  );
+}
+
+// R-27 (parte 3, RN-13): análises finalizadas de quem saiu da equipe. Contam para o
+// resultado até o gestor decidir o contrário, sempre com justificativa (vai para o log).
+function useRemovedAnalyses(project: Project): RemovedMemberAnalysis[] {
+  const members = useAppStore((s) => s.projectMembers);
+  const analyses = useAppStore((s) => s.analyses);
+  const images = useAppStore((s) => s.images);
+  const batches = useAppStore((s) => s.batches);
+  const users = useAppStore((s) => s.users);
+  const decisions = useAppStore((s) => s.inclusionDecisions);
+  const query = useQuery({
+    queryKey: ['removidos', project.id],
+    queryFn: () => removedMemberAnalyses(project.id),
+    enabled: !isDemo,
+  });
+  if (!isDemo) return query.data ?? [];
+  const team = teamOf(members, project.id, 'Avaliador');
+  return analyses
+    .filter((a) => a.status === 'finalizada' && !team.includes(a.evaluatorId))
+    .map((a) => ({ a, img: images.find((i) => i.id === a.imageId) }))
+    .filter(({ img }) => img && batches.some((b) => b.id === img.batchId && b.projectId === project.id))
+    .map(({ a, img }) => ({
+      analysis_id: a.id,
+      image_id: a.imageId,
+      image_code: img?.code ?? '',
+      image_status: img?.status ?? '',
+      blind_code: a.evaluatorCode.slice(-1),
+      evaluator_id: a.evaluatorId,
+      evaluator_name: users.find((u) => u.id === a.evaluatorId)?.name ?? '—',
+      finalized_at: a.finalizedAt ?? '',
+      counts: decisions[a.id]?.include ?? true,
+      last_justification: decisions[a.id]?.justification ?? null,
+      decided_at: decisions[a.id]?.at ?? null,
+    }));
+}
+
+function RemovedAnalyses({ project }: { project: Project }) {
+  const rows = useRemovedAnalyses(project);
+  const decide = useAppStore((s) => s.decideAnalysisInclusion);
+  const showToast = useAppStore((s) => s.showToast);
+  const queryClient = useQueryClient();
+  const [deciding, setDeciding] = useState<{ row: RemovedMemberAnalysis; include: boolean } | null>(null);
+  const [justification, setJustification] = useState('');
+
+  const { submit, pending } = useSubmitOnce(async () => {
+    if (!deciding) return;
+    const result = await decide(deciding.row.analysis_id, deciding.include, justification);
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: ['removidos', project.id] });
+    showToast(deciding.include ? 'A análise volta a contar para o resultado.' : 'A análise não conta mais para o resultado.');
+    setDeciding(null);
+    setJustification('');
+  });
+
+  if (!rows.length) return null;
+  return (
+    <Card className="gap-3 p-7">
+      <View className="flex-row items-center gap-2">
+        <Scale size={18} color={colors.primary} />
+        <Text className="font-sans-black text-[18px] text-ink">Análises de quem saiu</Text>
+      </View>
+      <Text className="font-sans text-[13px] leading-[19.5px] text-ink-muted">
+        Elas continuam na comparação, marcadas, e contam para o resultado até você decidir o contrário. Toda decisão
+        exige justificativa e fica no registro de atividades. Depois que a imagem é validada, a decisão não muda.
+      </Text>
+      {rows.map((r) => {
+        const closed = r.image_status === 'validada' || r.image_status === 'concluida';
+        return (
+          <View key={r.analysis_id} className="flex-row flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-3">
+            <View className="min-w-[240px] flex-1 gap-0.5">
+              <Text className="font-sans-semibold text-[14px] text-ink">
+                {r.image_code} · Análise {r.blind_code} · {r.evaluator_name}
+              </Text>
+              <Text className="font-sans text-[13px] text-ink-muted">
+                {r.counts ? 'Conta para o resultado' : 'Não conta para o resultado'}
+                {r.last_justification ? ` · ${r.last_justification}` : ''}
+                {closed ? ' · imagem já fechada' : ''}
+              </Text>
+            </View>
+            {!closed ? (
+              <Button
+                label={r.counts ? 'Não contar' : 'Contar'}
+                variant="outline"
+                size="sm"
+                onPress={() => setDeciding({ row: r, include: !r.counts })}
+              />
+            ) : null}
+          </View>
+        );
+      })}
+
+      <Dialog
+        visible={!!deciding}
+        onClose={() => setDeciding(null)}
+        title={deciding?.include ? 'Contar a análise' : 'Não contar a análise'}
+        subtitle={deciding ? `${deciding.row.image_code} · Análise ${deciding.row.blind_code} · ${deciding.row.evaluator_name}` : undefined}
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setDeciding(null)} />
+            <Button label="Registrar decisão" onPress={submit} loading={pending} disabled={justification.trim().length < 10} />
+          </>
+        }
+      >
+        <TextField
+          label="Justificativa"
+          value={justification}
+          onChangeText={setJustification}
+          multiline
+          placeholder="Por que esta análise deve (ou não) contar para o resultado"
+        />
+        <Callout tone="info" icon={AlertTriangle}>
+          A decisão fica registrada com seu nome e a justificativa. Você pode mudar de ideia até a imagem ser validada.
+        </Callout>
+      </Dialog>
     </Card>
   );
 }

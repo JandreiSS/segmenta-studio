@@ -20,7 +20,14 @@ export interface BlindAnalysis {
   hash: string;
   marks: AnnotationMark[];
   observation: string;
+  /** R-27: o avaliador saiu da equipe do projeto. */
+  removed?: boolean;
+  /** R-27: conta para o resultado (false = excluída pela gestão, com justificativa). */
+  counts?: boolean;
 }
+
+/** R-27: o validador só adota análises que contam para o resultado. */
+export const adoptable = (blind: BlindAnalysis[]) => blind.filter((b) => b.counts !== false);
 
 /** Métricas de concordância e mapa de calor a partir das análises anônimas. */
 export function analyzeBlind(blind: BlindAnalysis[], tolerancePct = TOLERANCE_PCT) {
@@ -89,6 +96,8 @@ export function blindFromServer(res: ComparisonResult): BlindAnalysis[] {
     hash: a.content_sha256,
     marks: a.marks as unknown as AnnotationMark[],
     observation: a.observation,
+    removed: a.evaluator_removed ?? false,
+    counts: a.counts ?? true,
   }));
 }
 

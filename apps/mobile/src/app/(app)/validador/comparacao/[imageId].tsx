@@ -5,14 +5,14 @@ import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from 'r
 
 import { BackLink } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/Button';
-import { Card, KeyValue } from '@/components/ui/Card';
+import { Badge, Card, KeyValue } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { RadioRow, TextField } from '@/components/ui/Field';
 import { Grid } from '@/components/ui/Grid';
 import { Screen } from '@/components/ui/Screen';
 import { SlideView } from '@/features/anotacao/SlideView';
 import { useImageUrl } from '@/features/anotacao/useImageUrl';
-import { iccLabel } from '@/features/validacao/comparison';
+import { adoptable, iccLabel } from '@/features/validacao/comparison';
 import { useComparison } from '@/features/validacao/useValidation';
 import { useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
@@ -155,6 +155,9 @@ export default function ComparisonScreen() {
                   <View className="flex-row items-center gap-2">
                     <View style={{ backgroundColor: an.color }} className="h-2.5 w-2.5 rounded-full" />
                     <Text className="font-sans-black text-[20px] text-ink">Análise {an.code}</Text>
+                    {/* R-27: quem saiu da equipe aparece marcado; a gestão decide se conta */}
+                    {an.removed ? <Badge label="Avaliador saiu do projeto" tone="warning" /> : null}
+                    {an.counts === false ? <Badge label="Não conta (decisão da gestão)" tone="warning" icon={AlertTriangle} /> : null}
                   </View>
                   <Text className="font-sans text-[13px] text-ink-muted">
                     Versão {an.version} final ·{' '}
@@ -335,7 +338,7 @@ export default function ComparisonScreen() {
                 label="Consenso (mediana das análises)"
                 value={formatKi67(metrics.median)}
               />
-              {blind.map((b) => (
+              {adoptable(blind).map((b) => (
                 <RadioRow
                   key={b.code}
                   selected={choice === b.code}

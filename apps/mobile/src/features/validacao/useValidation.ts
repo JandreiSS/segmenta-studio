@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { toConsensus } from '@/data/mappers';
 import { isDemo } from '@/data/mode';
 import * as repo from '@/data/repo';
-import { type BlindAnalysis, analyzeBlind, blindFromServer, buildComparison } from '@/features/validacao/comparison';
+import { type BlindAnalysis, adoptable, analyzeBlind, blindFromServer, buildComparison } from '@/features/validacao/comparison';
 import { useAppStore } from '@/state/appStore';
 import type { ConsensusResult, ImageItem } from '@/types';
 import { calculateInterObserverMetrics } from '@/utils/ki67';
@@ -103,7 +103,7 @@ export function useComparison(imageId: string | undefined) {
         image: serverImage,
         imageVersionId: res.image.image_version_id,
         blind,
-        ...analyzeBlind(blind),
+        ...analyzeBlind(adoptable(blind)), // R-27: análise excluída pela gestão não entra nas métricas
         result: res.result ? toConsensus(res.result, users) : null,
         ready: true,
       },
