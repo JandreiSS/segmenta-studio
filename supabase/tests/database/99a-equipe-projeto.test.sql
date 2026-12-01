@@ -32,6 +32,7 @@ select throws_ok($$insert into public.project_members (project_id, profile_id, r
                   values (tests.uid('a1'), tests.uid('05'), 'validador', tests.uid('04'))$$, '42501', null,
   'o app não grava a equipe direto na tabela');
 
+select tests.como(tests.uid('01'));  -- o admin dá ao gestor 03 também o papel Avaliador
 reset role;
 update public.profiles set roles = '{gestor,avaliador}' where id = tests.uid('03');
 select tests.como(tests.uid('03'));

@@ -17,10 +17,11 @@ select is((select count(*)::int from public.images), 3,
 select ok((select count(*) from public.audit_logs where project_id = tests.uid('a1')) > 0
       and (select count(*) from public.audit_logs where project_id is distinct from tests.uid('a1')) = 0,
   'o gestor lê só o log do próprio projeto (RF-39)');
--- Comportamento atual: o gestor lê o perfil de todo avaliador, inclusive de outros projetos.
+-- Comportamento atual: o gestor lê o perfil de todo avaliador, inclusive de outros projetos,
+-- e (R-27) o de quem está na equipe dele, como o validador V.
 select results_eq($$select id from public.profiles order by id$$,
-  $$select unnest(array[tests.uid('02'), tests.uid('04'), tests.uid('05'), tests.uid('06'), tests.uid('08')]) order by 1$$,
-  'o gestor lê o próprio perfil e o de todos os avaliadores');
+  $$select unnest(array[tests.uid('02'), tests.uid('04'), tests.uid('05'), tests.uid('06'), tests.uid('07'), tests.uid('08')]) order by 1$$,
+  'o gestor lê o próprio perfil, o de todos os avaliadores e o da equipe');
 select is(public.get_comparison(tests.uid('c1'), 'teste') ->> 'ok', 'true',
   'o gestor abre a comparação de uma imagem pronta do projeto');
 
