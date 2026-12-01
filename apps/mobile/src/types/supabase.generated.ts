@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "analyses": {
                   Row: {
-                    "assigned_at": string,"assigned_by": string,"blind_code": string,"current_version": number,"evaluator_id": string,"finalized_at": string | null,"id": string,"image_id": string,"last_saved_at": string | null,"started_at": string | null,"status": Database["public"]['Enums']["analysis_status"]
+                    "assigned_at": string,"assigned_by": string,"blind_code": string,"cancelled_at": string | null,"current_version": number,"evaluator_id": string,"finalized_at": string | null,"id": string,"image_id": string,"last_saved_at": string | null,"started_at": string | null,"status": Database["public"]['Enums']["analysis_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_at"?: string,"assigned_by": string,"blind_code": string,"current_version"?: number,"evaluator_id": string,"finalized_at"?: string | null,"id"?: string,"image_id": string,"last_saved_at"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
+                    "assigned_at"?: string,"assigned_by": string,"blind_code": string,"cancelled_at"?: string | null,"current_version"?: number,"evaluator_id": string,"finalized_at"?: string | null,"id"?: string,"image_id": string,"last_saved_at"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
                   }
                   Update: {
-                    "assigned_at"?: string,"assigned_by"?: string,"blind_code"?: string,"current_version"?: number,"evaluator_id"?: string,"finalized_at"?: string | null,"id"?: string,"image_id"?: string,"last_saved_at"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
+                    "assigned_at"?: string,"assigned_by"?: string,"blind_code"?: string,"cancelled_at"?: string | null,"current_version"?: number,"evaluator_id"?: string,"finalized_at"?: string | null,"id"?: string,"image_id"?: string,"last_saved_at"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
                   }
                   Relationships: [
                     {
@@ -285,14 +285,14 @@ isOneToOne: false
                   ]
                 },"images": {
                   Row: {
-                    "batch_id": string,"code": string,"created_at": string,"id": string,"optical_magnification": string | null,"organ": string | null,"project_id": string,"sequence_number": number,"status": Database["public"]['Enums']["image_status"],"status_changed_at": string,"uploaded_by": string
+                    "batch_id": string,"code": string,"created_at": string,"id": string,"optical_magnification": string | null,"organ": string | null,"project_id": string,"sequence_number": number,"status": Database["public"]['Enums']["image_status"],"status_changed_at": string,"uploaded_by": string,"withdraw_reason": string | null,"withdrawn_at": string | null,"withdrawn_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "batch_id": string,"code": string,"created_at"?: string,"id"?: string,"optical_magnification"?: string | null,"organ"?: string | null,"project_id": string,"sequence_number": number,"status"?: Database["public"]['Enums']["image_status"],"status_changed_at"?: string,"uploaded_by": string
+                    "batch_id": string,"code": string,"created_at"?: string,"id"?: string,"optical_magnification"?: string | null,"organ"?: string | null,"project_id": string,"sequence_number": number,"status"?: Database["public"]['Enums']["image_status"],"status_changed_at"?: string,"uploaded_by": string,"withdraw_reason"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
                   }
                   Update: {
-                    "batch_id"?: string,"code"?: string,"created_at"?: string,"id"?: string,"optical_magnification"?: string | null,"organ"?: string | null,"project_id"?: string,"sequence_number"?: number,"status"?: Database["public"]['Enums']["image_status"],"status_changed_at"?: string,"uploaded_by"?: string
+                    "batch_id"?: string,"code"?: string,"created_at"?: string,"id"?: string,"optical_magnification"?: string | null,"organ"?: string | null,"project_id"?: string,"sequence_number"?: number,"status"?: Database["public"]['Enums']["image_status"],"status_changed_at"?: string,"uploaded_by"?: string,"withdraw_reason"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -328,6 +328,12 @@ isOneToOne: false
     },{
       foreignKeyName: "images_uploaded_by_fkey"
       columns: ["uploaded_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "images_withdrawn_by_fkey"
+      columns: ["withdrawn_by"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -727,6 +733,9 @@ isOneToOne: false
               "email": string,"id": string,"name": string,"roles": (Database["public"]['Enums']["app_role"])[]
             }[]
                            },
+"update_image_metadata":
+{ Args: { "p_device"?: string,"p_image_id": string,"p_optical_magnification": string,"p_organ": string }; Returns: Json
+                           },
 "validation_queue":
 { Args: { "p_include_validated"?: boolean }; Returns: {
               "batch_id": string,"batch_name": string,"evaluators_per_image": number,"finalized_count": number,"height_px": number,"image_code": string,"image_id": string,"image_version_id": string,"optical_magnification": string,"organ": string,"project_id": string,"project_name": string,"ready_since": string,"status": Database["public"]['Enums']["image_status"],"width_px": number
@@ -737,6 +746,9 @@ isOneToOne: false
                            },
 "verify_two_factor_code":
 { Args: { "p_code": string,"p_device"?: string }; Returns: Json
+                           },
+"withdraw_image":
+{ Args: { "p_device"?: string,"p_image_id": string,"p_reason": string }; Returns: Json
                            }
           }
           Enums: {

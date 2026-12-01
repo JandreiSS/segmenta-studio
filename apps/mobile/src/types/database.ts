@@ -89,6 +89,10 @@ export interface DbImage {
   uploaded_by: string;
   created_at: string;
   status_changed_at: string;
+  /** Retirada do lote (nada é apagado). */
+  withdrawn_at: string | null;
+  withdrawn_by: string | null;
+  withdraw_reason: string | null;
 }
 
 export interface DbImageVersion {
@@ -121,6 +125,8 @@ export interface DbAnalysis {
   started_at: string | null;
   last_saved_at: string | null;
   finalized_at: string | null;
+  /** Cancelada porque a imagem foi retirada do lote. */
+  cancelled_at: string | null;
 }
 
 export interface DbAnalysisVersion {
