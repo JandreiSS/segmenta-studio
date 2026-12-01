@@ -404,6 +404,29 @@ export async function createProject(name: string, description: string, managerId
   if (error) throw new ApiError(error.message, error.code);
 }
 
+export interface ProjectPatch {
+  name?: string;
+  description?: string;
+  status?: Project['status'];
+  managerId?: string;
+}
+
+/**
+ * R-25: o admin edita nome, descrição, situação e gestor. O banco confere tudo (só admin,
+ * gestor ativo com o papel, RN-07) e registra no log (PROJETO_ATUALIZADO, GESTOR_DESIGNADO).
+ */
+export async function updateProject(projectId: string, patch: ProjectPatch) {
+  const changes: Record<string, string> = {};
+  if (patch.name !== undefined) changes.name = patch.name.trim();
+  if (patch.description !== undefined) changes.description = patch.description.trim();
+  if (patch.status !== undefined) changes.status = patch.status;
+  if (patch.managerId !== undefined) changes.manager_id = patch.managerId;
+  const { data, error } = await supabase.from('projects').update(changes).eq('id', projectId).select('id');
+  if (error) throw new ApiError(error.message, error.code);
+  // O RLS não dá erro quando bloqueia: só não altera nenhuma linha.
+  if (!data?.length) throw new ApiError('Só o administrador edita projetos.', '42501');
+}
+
 // --- Log ------------------------------------------------------------------------------
 
 const APP_LOGGABLE = new Set(['LOGOUT', 'SESSAO_EXPIRADA', 'EXPORTACAO', 'UPLOAD_RECUSADO', 'PERFIL_TROCADO', 'HISTORICO_ABERTO', 'PRE_MARCACAO_EXECUTADA', 'RASCUNHO_SINCRONIZADO']);

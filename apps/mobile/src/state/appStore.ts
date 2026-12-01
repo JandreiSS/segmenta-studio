@@ -188,6 +188,8 @@ interface AppState {
   toggleUserActive: (userId: string) => Promise<Result>;
   updateUserRoles: (userId: string, roles: UserRole[]) => Promise<Result>;
   createProject: (name: string, description: string, managerId: string, requestId: string) => Promise<Result>;
+  /** R-25: o admin edita o projeto e troca o gestor. */
+  updateProject: (projectId: string, patch: repo.ProjectPatch) => Promise<Result>;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -769,6 +771,34 @@ export const useAppStore = create<AppState>()((set, get) => {
       };
       set((s) => ({ projects: [...s.projects, project] }));
       get().addAuditLog('PROJETO_CRIADO', 'batch', `${project.name} · gestor: ${manager.name}.`);
+      return { ok: true };
+    },
+    updateProject: async (projectId, patch) => {
+      const project = get().projects.find((p) => p.id === projectId);
+      if (!project) return { ok: false, error: 'Projeto não encontrado.' };
+      if (patch.name !== undefined && patch.name.trim().length < 3) return { ok: false, error: 'O nome do projeto precisa de ao menos 3 letras.' };
+      const changingManager = patch.managerId !== undefined && patch.managerId !== project.managerId;
+      const manager = changingManager ? get().users.find((u) => u.id === patch.managerId) : undefined;
+      if (changingManager && (!manager || !manager.isActive || !manager.roles.includes('Gestor'))) {
+        return { ok: false, error: 'O gestor designado precisa estar ativo e ter o papel Gestor.' };
+      }
+      if (real) return remote(() => repo.updateProject(projectId, patch));
+      // Demonstração: mesma regra do banco (RN-07).
+      const imageIds = new Set(get().images.filter((i) => get().batches.some((b) => b.id === i.batchId && b.projectId === projectId)).map((i) => i.id));
+      if (changingManager && get().analyses.some((a) => a.evaluatorId === patch.managerId && imageIds.has(a.imageId))) {
+        return { ok: false, error: 'RN-07: este usuário já é avaliador no projeto e não pode ser o gestor dele.' };
+      }
+      const updated: Project = {
+        ...project,
+        name: patch.name?.trim() ?? project.name,
+        description: patch.description?.trim() ?? project.description,
+        status: patch.status ?? project.status,
+        managerId: manager?.id ?? project.managerId,
+        managerName: manager?.name ?? project.managerName,
+      };
+      set((s) => ({ projects: s.projects.map((p) => (p.id === projectId ? updated : p)) }));
+      get().addAuditLog(changingManager ? 'GESTOR_DESIGNADO' : 'PROJETO_ATUALIZADO', 'batch',
+        changingManager ? `${updated.name} · gestor: ${project.managerName} → ${updated.managerName}.` : `${updated.name} atualizado.`);
       return { ok: true };
     },
   };
