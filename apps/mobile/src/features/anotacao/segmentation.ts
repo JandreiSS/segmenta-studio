@@ -5,7 +5,9 @@
  *     referência (distância no RGB), sem ultrapassar o limite de área;
  *  3. marcações que já existem são "outros núcleos": cada pixel fica com o ponto mais
  *     próximo (o clique ou uma marcação), então dois núcleos encostados não se fundem;
- *  4. a borda externa é rastreada (Moore) e simplificada (Douglas-Peucker) até virar um
+ *  4. corte de "pescoço": um afinamento (abertura morfológica) separa partes ligadas por uma
+ *     faixa estreita, e fica só a do clique, reconstituída até a borda original;
+ *  5. a borda externa é rastreada (Moore) e simplificada (Douglas-Peucker) até virar um
  *     polígono leve, que o usuário ainda pode editar à mão.
  * Entrada e saída: pixels da imagem reduzida; o polígono sai em % da imagem, como as
  * marcações. O motor pode ser trocado por IA no futuro sem mudar quem chama.
@@ -24,6 +26,10 @@ export interface SegmentOptions {
   blockers?: { x: number; y: number }[];
   /** Área máxima, em fração da imagem (padrão 15%). */
   maxAreaFraction?: number;
+  /** Área máxima em pixels (ex.: 3x o tamanho típico dos núcleos já marcados). Vale o menor limite. */
+  maxAreaPx?: number;
+  /** Raio do corte de "pescoço" entre células ligadas por faixa estreita (padrão 2 px; 0 desliga). */
+  neckRadius?: number;
   /** Área mínima, em pixels (padrão 12). */
   minArea?: number;
   /** Máximo de vértices do polígono (padrão 60). */
@@ -73,7 +79,10 @@ export function segmentAt(img: Pixels, sx: number, sy: number, opts: SegmentOpti
 
   // 2 e 3. crescimento de região
   const n = w * h;
-  const maxArea = Math.floor((opts.maxAreaFraction ?? 0.15) * n);
+  const maxArea = Math.floor(Math.min((opts.maxAreaFraction ?? 0.15) * n, opts.maxAreaPx ?? Infinity));
+  // O crescimento vai um pouco além do limite: o corte de pescoço ainda pode separar a
+  // célula do clique do que vazou; o limite de verdade é conferido depois do corte.
+  const growCap = Math.min(n, maxArea * 3);
   const mask = new Uint8Array(n);
   const stack = new Int32Array(n);
   let top = 0;
@@ -83,7 +92,7 @@ export function segmentAt(img: Pixels, sx: number, sy: number, opts: SegmentOpti
   while (top > 0) {
     const p = stack[--top];
     area++;
-    if (area > maxArea) return { ok: false, reason: 'grande' };
+    if (area > growCap) return { ok: false, reason: 'grande' };
     const px = p % w;
     const py = (p - px) / w;
     const neighbors = [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, py > 0 ? p - w : -1, py < h - 1 ? p + w : -1];
@@ -98,9 +107,11 @@ export function segmentAt(img: Pixels, sx: number, sy: number, opts: SegmentOpti
       }
     }
   }
+  area = cutNeck(mask, w, h, y0 * w + x0, opts.neckRadius ?? 2) ?? area;
+  if (area > maxArea) return { ok: false, reason: 'grande' };
   if (area < (opts.minArea ?? 12)) return { ok: false, reason: 'pequena' };
 
-  // 4. borda externa e simplificação
+  // 5. borda externa e simplificação
   const contour = traceBoundary(mask, w, h, y0 * w + x0);
   let eps = 0.9;
   let simple = simplifyClosed(contour, eps);
@@ -114,6 +125,75 @@ export function segmentAt(img: Pixels, sx: number, sy: number, opts: SegmentOpti
     areaPx: area,
     polygon: simple.map((p) => ({ x: round(((p.x + 0.5) / w) * 100), y: round(((p.y + 0.5) / h) * 100) })),
   };
+}
+
+/**
+ * Abertura morfológica com reconstrução: erode `r` vezes, fica com o pedaço que contém o
+ * clique (ou o mais próximo dele) e volta a crescer, só dentro da região original. Altera
+ * `mask` e devolve a nova área; null quando não há o que cortar (região fina demais).
+ */
+function cutNeck(mask: Uint8Array, w: number, h: number, seed: number, r: number): number | null {
+  if (r <= 0) return null;
+  const n = w * h;
+  let core = mask.slice();
+  for (let k = 0; k < r; k++) {
+    const next = new Uint8Array(n);
+    for (let p = 0; p < n; p++) {
+      if (!core[p]) continue;
+      const x = p % w;
+      if (x > 0 && x < w - 1 && p >= w && p < n - w && core[p - 1] && core[p + 1] && core[p - w] && core[p + w]) next[p] = 1;
+    }
+    core = next;
+  }
+  // Pixel do núcleo mais perto do clique (busca dentro da região original).
+  let start = core[seed] ? seed : -1;
+  if (start < 0) {
+    const seen = new Uint8Array(n);
+    const queue = [seed];
+    seen[seed] = 1;
+    for (let qi = 0; qi < queue.length && start < 0; qi++) {
+      const p = queue[qi];
+      if (core[p]) start = p;
+      const x = p % w;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+        if (q >= 0 && q < n && !seen[q] && mask[q]) {
+          seen[q] = 1;
+          queue.push(q);
+        }
+      }
+    }
+  }
+  if (start < 0) return null;
+  // Só o pedaço conectado ao clique.
+  const keep = new Uint8Array(n);
+  const stack = [start];
+  keep[start] = 1;
+  while (stack.length) {
+    const p = stack.pop() as number;
+    const x = p % w;
+    for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+      if (q >= 0 && q < n && !keep[q] && core[q]) {
+        keep[q] = 1;
+        stack.push(q);
+      }
+    }
+  }
+  // Reconstrução: cresce r + 1 vezes, só dentro da região original.
+  for (let k = 0; k <= r; k++) {
+    const grown = keep.slice();
+    for (let p = 0; p < n; p++) {
+      if (keep[p] || !mask[p]) continue;
+      const x = p % w;
+      if ((x > 0 && keep[p - 1]) || (x < w - 1 && keep[p + 1]) || (p >= w && keep[p - w]) || (p < n - w && keep[p + w])) grown[p] = 1;
+    }
+    keep.set(grown);
+  }
+  let area = 0;
+  for (let p = 0; p < n; p++) {
+    mask[p] = keep[p];
+    area += keep[p];
+  }
+  return area;
 }
 
 /** Rastreamento de Moore da borda externa da região que contém `seed`. */
@@ -151,7 +231,7 @@ function traceBoundary(mask: Uint8Array, w: number, h: number, seed: number): { 
 }
 
 /** Douglas-Peucker num contorno fechado. */
-function simplifyClosed(pts: { x: number; y: number }[], eps: number): { x: number; y: number }[] {
+export function simplifyClosed(pts: { x: number; y: number }[], eps: number): { x: number; y: number }[] {
   if (pts.length <= 4) return pts;
   // Divide no ponto mais distante do primeiro, e simplifica as duas metades abertas.
   let far = 0;

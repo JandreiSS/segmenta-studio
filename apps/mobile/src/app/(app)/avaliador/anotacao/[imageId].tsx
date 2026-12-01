@@ -9,6 +9,7 @@ import {
   Maximize2,
   MousePointer2,
   Redo2,
+  Spline,
   Square,
   Trash2,
   Undo2,
@@ -24,7 +25,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { isDemo } from '@/data/mode';
 import { AnnotationCanvas, type CanvasHandle } from '@/features/anotacao/AnnotationCanvas';
 import { canSegment, loadPixels } from '@/features/anotacao/imagePixels';
-import { polygonCenter } from '@/features/anotacao/polygonEdit';
+import { polygonCenter, simplifyPolygon } from '@/features/anotacao/polygonEdit';
 import { segmentAt, TOLERANCE_LEVELS } from '@/features/anotacao/segmentation';
 import { LabelSwatch, QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
@@ -83,6 +84,16 @@ function ToolButton({
       </Text>
     </Pressable>
   );
+}
+
+/** Área do polígono em %² da imagem (fórmula do laço). */
+function polygonAreaPct(points: { x: number; y: number }[]): number {
+  let a = 0;
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length];
+    a += p.x * q.y - q.x * p.y;
+  });
+  return Math.abs(a) / 2;
 }
 
 export default function AnnotationScreen() {
@@ -174,7 +185,19 @@ export default function AnnotationScreen() {
     }
     const s = useEditorStore.getState();
     const blockers = s.marks.map((m) => ({ x: (m.x / 100) * px.width, y: (m.y / 100) * px.height }));
-    const result = segmentAt(px, (pct.x / 100) * px.width, (pct.y / 100) * px.height, { tolerance: TOLERANCE_LEVELS[tolerance], blockers });
+    // Limite pelo tamanho dos núcleos: até 3x a área típica dos polígonos já feitos nesta
+    // imagem; sem nenhum, 3% da imagem (o padrão de 15% deixava vazar para a lâmina).
+    const areas = s.marks
+      .filter((m) => m.type === 'polygon' && m.points && m.points.length >= 3)
+      .map((m) => polygonAreaPct(m.points ?? []))
+      .sort((a, b) => a - b);
+    const typical = areas.length ? areas[Math.floor(areas.length / 2)] : 0;
+    const maxAreaFraction = typical ? Math.min(0.15, Math.max(0.005, (typical * 3) / 10000)) : 0.03;
+    const result = segmentAt(px, (pct.x / 100) * px.width, (pct.y / 100) * px.height, {
+      tolerance: TOLERANCE_LEVELS[tolerance],
+      blockers,
+      maxAreaFraction,
+    });
     if (!result.ok) {
       showToast(SEGMENT_MESSAGE[result.reason]);
       return;
@@ -395,6 +418,19 @@ export default function AnnotationScreen() {
                     }}
                   />
                 ))}
+              {menuMark.type === 'polygon' && (menuMark.points?.length ?? 0) > 4 ? (
+                <MenuItem
+                  label="Simplificar polígono"
+                  color={colors.primary}
+                  icon={Spline}
+                  onPress={() => {
+                    const points = simplifyPolygon(menuMark.points ?? []);
+                    editor.replaceMark({ ...menuMark, points, ...polygonCenter(points) });
+                    showToast(`Polígono simplificado: ${menuMark.points?.length} → ${points.length} pontos.`);
+                    setMenu(null);
+                  }}
+                />
+              ) : null}
               <View className="my-1 h-px bg-line-soft" />
               <MenuItem
                 label="Excluir marcação"

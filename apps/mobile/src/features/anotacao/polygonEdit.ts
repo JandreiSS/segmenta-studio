@@ -1,5 +1,7 @@
 // Edição manual dos vértices de um polígono (segmentação, fase 1). Coordenadas em % da
 // imagem; a conversão para a tela vem de quem chama, para estas funções serem puras.
+import { simplifyClosed } from '@/features/anotacao/segmentation';
+
 type Pt = { x: number; y: number };
 
 export type Handle = { kind: 'vertex' | 'mid'; index: number };
@@ -49,3 +51,24 @@ export const midpoints = (points: Pt[]): Pt[] =>
     const q = points[(i + 1) % points.length];
     return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
   });
+
+/**
+ * Soltar um vértice: se ele cair em cima de um vizinho (até `mergePx` na tela), os dois
+ * viram um só (o polígono nunca fica com menos de 3); senão, só muda de lugar.
+ */
+export function dropVertex(points: Pt[], index: number, to: Pt, toScreen: (p: Pt) => Pt, mergePx = 10): Pt[] {
+  if (points.length > 3) {
+    const at = toScreen(to);
+    for (const j of [(index + points.length - 1) % points.length, (index + 1) % points.length]) {
+      const s = toScreen(points[j]);
+      if (Math.hypot(s.x - at.x, s.y - at.y) <= mergePx) return points.filter((_, i) => i !== index);
+    }
+  }
+  return moveVertex(points, index, to);
+}
+
+/** Tira vértices quase alinhados (tolerância em % da imagem), mantendo a forma; mínimo de 3. */
+export function simplifyPolygon(points: Pt[], tolerance = 0.35): Pt[] {
+  const simple = simplifyClosed(points, tolerance);
+  return simple.length >= 3 ? simple : points;
+}

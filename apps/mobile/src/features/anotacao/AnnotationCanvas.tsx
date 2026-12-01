@@ -29,7 +29,7 @@ import {
   zoomAt,
 } from '@/features/anotacao/geometry';
 import { MarksLayer } from '@/features/anotacao/MarksLayer';
-import { type Handle, insertVertex, moveVertex, pickHandle, polygonCenter, removeVertex } from '@/features/anotacao/polygonEdit';
+import { dropVertex, type Handle, insertVertex, moveVertex, pickHandle, polygonCenter, removeVertex } from '@/features/anotacao/polygonEdit';
 import type { ProjectLabel } from '@/utils/classes';
 import type { Tool } from '@/state/editorStore';
 import type { AnnotationMark, MarkLabel } from '@/types';
@@ -301,7 +301,8 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
               let points = s.basePoints;
               if (s.moved) {
                 const at = toImagePct(f, vp, pt.x, pt.y);
-                points = moveVertex(s.basePoints, s.handle.index, { x: roundPct(at.x), y: roundPct(at.y) });
+                // Soltar em cima do vizinho junta os dois (limpa vértices amontoados).
+                points = dropVertex(s.basePoints, s.handle.index, { x: roundPct(at.x), y: roundPct(at.y) }, (q) => toScreen(f, vp, q.x, q.y), 10);
               } else if (points === mark.points) {
                 // Toque sem arrastar num vértice: o segundo toque seguido remove (mínimo de 3).
                 const now = Date.now();
