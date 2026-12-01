@@ -84,7 +84,14 @@ export default function BatchesAndImagesScreen() {
     setPicked([]);
     setReports([]);
     setProgress(null);
-    showToast(`Upload concluído: ${result.uploaded.length} enviada(s), ${result.duplicates.length} duplicada(s), ${result.rejected.length} recusada(s).`);
+    // Duplicadas ou recusadas: alerta amarelo, não "concluído" (nem tudo entrou).
+    const problems = result.duplicates.length + result.rejected.length;
+    showToast(
+      problems
+        ? `Upload com avisos: ${result.uploaded.length} enviada(s), ${result.duplicates.length} duplicada(s), ${result.rejected.length} recusada(s).`
+        : `Upload concluído: ${result.uploaded.length} enviada(s).`,
+      problems ? 'warning' : 'success',
+    );
   };
 
   const withMetadata = reports.filter((r) => r.findings.length);

@@ -1,4 +1,4 @@
-import { CheckCircle2, X } from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +43,7 @@ function splitToast(raw: string): { title: string; body?: string } {
 /** Aviso flutuante no padrão do componente Toast do Figma (node 7:14). */
 export function ToastHost() {
   const message = useAppStore((s) => s.toastMessage);
+  const warning = useAppStore((s) => s.toastTone === 'warning');
   const insets = useSafeAreaInsets();
   if (!message) return null;
   const { title, body } = splitToast(message);
@@ -54,13 +55,19 @@ export function ToastHost() {
       style={{ bottom: insets.bottom + 24 }}
       className="absolute left-4 right-4 z-50 items-end md:left-auto"
     >
-      <View className="w-full max-w-[380px] flex-row items-start gap-3.5 rounded-[12px] bg-primary py-4 pl-5 pr-4 shadow-2xl">
+      <View
+        className={`w-full max-w-[380px] flex-row items-start gap-3.5 rounded-[12px] py-4 pl-5 pr-4 shadow-2xl ${
+          warning ? 'border border-amber-300 bg-amber-50' : 'bg-primary'
+        }`}
+      >
         <View className="pt-0.5">
-          <CheckCircle2 size={20} color="#ffffff" />
+          {warning ? <AlertTriangle size={20} color="#b45309" /> : <CheckCircle2 size={20} color="#ffffff" />}
         </View>
         <View className="flex-1 gap-1">
-          <Text className="font-sans-bold text-[14px] text-white">{title}</Text>
-          {body ? <Text className="font-sans text-[13px] leading-[19px] text-primary-muted">{body}</Text> : null}
+          <Text className={`font-sans-bold text-[14px] ${warning ? 'text-amber-900' : 'text-white'}`}>{title}</Text>
+          {body ? (
+            <Text className={`font-sans text-[13px] leading-[19px] ${warning ? 'text-amber-800' : 'text-primary-muted'}`}>{body}</Text>
+          ) : null}
         </View>
         <Pressable
           onPress={() => useAppStore.setState({ toastMessage: null })}
@@ -68,7 +75,7 @@ export function ToastHost() {
           accessibilityLabel="Fechar aviso"
           className="-mt-1 h-7 w-7 items-center justify-center rounded-[8px] web:hover:bg-white/10"
         >
-          <X size={14} color="#ffffff" />
+          <X size={14} color={warning ? '#92400e' : '#ffffff'} />
         </Pressable>
       </View>
     </View>

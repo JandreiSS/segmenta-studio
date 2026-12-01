@@ -85,7 +85,7 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
           const pts = m.points.map((p) => toScreen(frame, viewport, p.x, p.y)).map((p) => `${p.x},${p.y}`).join(' ');
           return (
             <G key={m.id}>
-              <Polygon points={pts} fill={color} fillOpacity={0.2} stroke={selected ? '#fbbf24' : stroke} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray={dashed ? '4 3' : undefined} />
+              <Polygon points={pts} fill={color} fillOpacity={selected ? 0.4 : 0.3} stroke={selected ? '#fbbf24' : stroke} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray={dashed ? '4 3' : undefined} />
               {selected && showHandles ? (
                 <>
                   {midpoints(m.points).map((q, i) => {

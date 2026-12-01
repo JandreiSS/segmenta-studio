@@ -119,6 +119,8 @@ interface AppState {
   activeProjectId: string | null; // projeto em foco do gestor
   isOnline: boolean;
   toastMessage: string | null;
+  /** 'warning': alerta amarelo (ex.: upload com duplicadas ou recusadas). */
+  toastTone: 'success' | 'warning';
 
   // Dados
   users: User[];
@@ -137,7 +139,7 @@ interface AppState {
   lastComparisonImageId: string | null;
 
   // Sessão e utilidades
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: 'success' | 'warning') => void;
   setIsOnline: (online: boolean) => void;
   setActiveRole: (role: UserRole) => void;
   setActiveProjectId: (projectId: string) => void;
@@ -353,6 +355,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     activeProjectId: null,
     isOnline: true,
     toastMessage: null,
+    toastTone: 'success',
     users: real ? [] : INITIAL_USERS,
     projects: real ? [] : INITIAL_PROJECTS,
     batches: real ? [] : INITIAL_BATCHES,
@@ -396,10 +399,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     },
 
-    showToast: (message) => {
+    showToast: (message, tone = 'success') => {
       clearTimeout(toastTimer);
-      set({ toastMessage: message });
-      toastTimer = setTimeout(() => set({ toastMessage: null }), 4000);
+      set({ toastMessage: message, toastTone: tone });
+      // Alerta fica um pouco mais na tela, para dar tempo de ler.
+      toastTimer = setTimeout(() => set({ toastMessage: null }), tone === 'warning' ? 7000 : 4000);
     },
     setIsOnline: (isOnline) => set({ isOnline }),
     setActiveRole: (activeRole) => {
