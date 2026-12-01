@@ -391,13 +391,15 @@ sequenceDiagram
 
     A->>App: Marca, corrige ou remove pontos, caixas e polígonos
     App->>Local: Grava o rascunho 0,4 s depois de cada alteração
-    Note over App,Local: Autosave dispara 5 s depois da última alteração
+    App->>DB: save_analysis_draft no máximo a cada 30 s, ao sair da tela e quando a rede volta
+    Note over App,DB: O rascunho do servidor é uma linha por análise, sobrescrita: sem versão e sem log (R-28)
     break Sem conexão
-        App-->>A: Indicador Offline; o rascunho fica no aparelho e é retomado ao reabrir
+        App-->>A: Indicador Offline; o rascunho fica no aparelho e vai ao servidor quando a rede voltar
     end
+    A->>App: Toca em Salvar versão
     App->>+DB: RPC save_analysis_version com marcações e versão base
     alt Versão base é a mais recente
-        DB->>DB: Nova versão imutável com autor, dispositivo e hash do conteúdo, e log ANALISE_SALVA
+        DB->>DB: Nova versão imutável com autor, dispositivo e hash do conteúdo, log ANALISE_SALVA, e apaga o rascunho do servidor
         DB-->>App: Número da versão
         App->>Local: Descarta o rascunho já salvo
         App-->>A: Indicador Salvo · v12
@@ -666,7 +668,8 @@ Não há rotas REST próprias. O app usa as tabelas e views pelo PostgREST (semp
 | `register_verified_image`, `log_upload_rejected` | Só o backend (`service_role`) | Registra a imagem já conferida pela `r2-confirm-upload`, em nome do gestor, com a chave exata derivada do hash; ou registra a recusa no log (R-12) | RF-08, RF-11, RNF-07 |
 | `assign_evaluators`, `assign_evaluators_to_batch` | Gestor | Atribui imagens ou um lote inteiro a N avaliadores | RF-10, RF-29 |
 | `open_analysis` | Dono da análise | Abre a análise, com a última versão ou a pré-anotação | RF-18, RF-27, RF-28 |
-| `save_analysis_version`, `finalize_analysis`, `restore_analysis_version` | Dono da análise | Salva, finaliza e restaura versões, com conferência da versão base | RF-21, RF-33, RF-34 |
+| `save_analysis_version`, `finalize_analysis`, `restore_analysis_version` | Dono da análise | Salva (só de propósito: o tipo `autosave` é recusado desde o R-28), finaliza e restaura versões, com conferência da versão base. Toda versão nova apaga o rascunho | RF-21, RF-33, RF-34 |
+| `save_analysis_draft`, `get_analysis_draft`, `discard_analysis_draft` | Dono da análise | Rascunho no servidor: uma linha por análise em `private.analysis_drafts`, sobrescrita, sem versão e sem log. Nem outro avaliador, nem gestor, nem validador o veem (R-28) | RF-21, RNF-05 |
 | `validation_queue`, `get_comparison`, `submit_validation` | Validador | Fila, comparação anônima e resultado imutável | RF-30 a RF-32 |
 
 **Views** (com `security_invoker`, então o RLS de quem consulta vale): `v_my_analyses`, `v_project_analyses`, `v_batch_progress` e `v_evaluator_progress`, que alimentam a fila do avaliador, a exportação e o painel do gestor (RF-22 a RF-25, RF-40).
@@ -691,7 +694,7 @@ O cegamento (RF-26 a RF-28) é garantido em quatro níveis, do mais externo ao m
 1. **Quem é você.** Sessão do Supabase Auth (JWT de curta duração com refresh token rotativo) que só vale depois do código 2FA. O app encerra a sessão depois de 30 min sem atividade (RF-05).
 2. **O que você pode fazer.** O app só lê as tabelas diretamente. As únicas escritas diretas são em perfis, projetos, lotes e labels, coluna por coluna e ainda filtradas pelo RLS. Todo o resto (imagens, análises, versões, validação e log) passa por uma função RPC que confere o papel e o dono.
 3. **O que você pode ver.** As políticas RLS filtram cada consulta pelo usuário do JWT: o avaliador só vê as próprias análises, o gestor só os próprios projetos, e o validador só vê imagens prontas que ele não anotou. A comparação entrega as análises como A, B, C, sem nomes. Pedir a análise de outra pessoa devolve **NOT_FOUND**, para não confirmar que ela existe, e grava `ACESSO_NEGADO` no log.
-4. **Como provamos.** A bateria pgTAP em `supabase/tests/database/` (R-05; hoje com 145 verificações, incluindo login sem e-mail no log e envio conferido) roda no CI a cada pull request, num Supabase local criado do zero pelas migrações. Ela cobre o RLS de cada papel (avaliador, validador, gestor, admin), o bloqueio sem 2FA, a imutabilidade de versões, resultado e log, RN-07, RF-29, RN-05, RN-08 e `verify_audit_chain()`. Para rodar localmente: `npx supabase db reset --local` e `npx supabase test db`.
+4. **Como provamos.** A bateria pgTAP em `supabase/tests/database/` (R-05; hoje com 165 verificações, incluindo login sem e-mail no log e envio conferido) roda no CI a cada pull request, num Supabase local criado do zero pelas migrações. Ela cobre o RLS de cada papel (avaliador, validador, gestor, admin), o bloqueio sem 2FA, a imutabilidade de versões, resultado e log, RN-07, RF-29, RN-05, RN-08 e `verify_audit_chain()`. Para rodar localmente: `npx supabase db reset --local` e `npx supabase test db`.
 
 ### O que o app recebe e o que fica no servidor
 
@@ -733,7 +736,7 @@ Versões fixadas pelo Expo SDK 58 (`npx expo install` escolhe as compatíveis).
 | AsyncStorage | 2.2 | Rascunho da análise aberta e sessão cifrada |
 | expo-document-picker, expo-file-system, expo-sharing | 58 | Escolher as imagens para upload e salvar as exportações |
 | expo-crypto | 58 | SHA-256 dos arquivos antes do upload |
-| NetInfo | 12 | Estado da conexão para o indicador e o autosave |
+| NetInfo | 12 | Estado da conexão para o indicador e o envio do rascunho |
 | lucide-react-native | 1 | Ícones |
 | Supabase (PostgreSQL gerenciado) | PostgreSQL 17 | Banco, Auth, PostgREST e Edge Functions, na região São Paulo |
 | aws4fetch | 1.0 | Assina as URLs do R2 dentro das Edge Functions |

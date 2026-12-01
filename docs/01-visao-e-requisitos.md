@@ -88,7 +88,7 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 | RF-18 | Imagem abre já pré-anotada por padrão; avaliador aceita, corrige ou remove | MVP | Ao abrir uma análise `PENDENTE`, as marcações automáticas da imagem aparecem diferentes das manuais (contorno tracejado), e aceitar, corrigir ou remover cada uma é registrado (premissa da [Q2](#11-perguntas-em-aberto)). Todos os avaliadores da imagem recebem a mesma pré-anotação. |
 | RF-19 | Contagem por label e cálculo automático do índice Ki-67 | MVP | O painel mostra a contagem por label e o índice (fórmula abaixo) com uma casa decimal, atualizado a cada marcação. Sem nenhum núcleo contado exibe "—" em vez de dividir por zero. |
 | RF-20 | Campo de observação livre por imagem | MVP | Texto de até 2.000 caracteres, salvo junto com a versão da análise e visível só ao autor, aos validadores e ao gestor do projeto. |
-| RF-21 | Salvamento automático e ação de "finalizar análise" | MVP | Toda alteração chega ao servidor em até 10 s sem ação do usuário, e o indicador mostra "Salvo" ou "Não salvo". "Finalizar" pede confirmação, muda o status para `FINALIZADA` e bloqueia novas edições. |
+| RF-21 | Salvamento automático do rascunho, "Salvar versão" e "finalizar análise" | MVP | (Revisado no R-28.) Toda alteração fica guardada como **rascunho** sem ação do usuário: no aparelho na hora, e no servidor em até 30 s. O rascunho não cria versão nem entra no log de auditoria; só "Salvar versão" e "Finalizar" criam versão e registro. O indicador mostra "Salvo · vN" ou "Rascunho guardado · falta salvar". "Finalizar" pede confirmação, muda o status para `FINALIZADA` e bloqueia novas edições. |
 
 Índice usado no RF-19, na comparação (RF-31) e no CSV do RF-40:
 

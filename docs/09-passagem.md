@@ -64,7 +64,8 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | ~~R-16~~ | Rascunho feito em 30/11: `docs/07-privacidade-lgpd.md`. Faltam os prazos (seção 5) e a base legal, que dependem do professor | Validar com o professor |
 | R-19 | Retenção automática com `pg_cron` | **Parada**: esperando os prazos do professor (docs/07, seção 5). Pesquisas podem exigir guardar dados por muito tempo |
 | R-20, R-21 | Aceite do aviso de privacidade; exportação dos próprios dados e anonimização | |
-| R-24, R-25, R-27 a R-30 | Classes por projeto, admin edita projeto, equipe do projeto, rascunho, comparar versões, reavaliação | Funcionalidades de produto |
+| ~~R-28~~ | Feito em 30/11 (partes 1 e 2): o autosave guarda só um rascunho (no aparelho e no servidor, sem versão nem log); versão só no "Salvar". Migração `20261130130000` | Concluída |
+| R-24, R-25, R-27, R-29, R-30 | Classes por projeto, admin edita projeto, equipe do projeto, comparar versões, reavaliação | Funcionalidades de produto |
 | R-08 | Tipos do banco gerados pelo `supabase gen types` e conferidos no CI | |
 | R-09 | Fechamento da validação só com contagens | **Bloqueada**: ver o 06 |
 | R-07 | Mover `apps/mobile` → `frontend/` e `supabase/` → `backend/supabase/` | Só no fim, num momento sem PRs abertos |

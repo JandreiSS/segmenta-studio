@@ -55,7 +55,7 @@ Cada passo gera um registro no log de auditoria. O gestor define o N de cada lot
 | Índice Ki-67 calculado na tela | Modo offline completo |
 | Comparação das N análises e métricas de concordância | |
 | Cegamento garantido pelo banco (RLS), não só pela tela | |
-| Salvamento automático, rascunho no aparelho, versões e histórico com restauração | |
+| Rascunho automático (no aparelho e no servidor, sem poluir o histórico), versões só no "Salvar", histórico com restauração | |
 | Log de auditoria que ninguém edita ou apaga | |
 | Exportação no formato do Labelme e em CSV | |
 
