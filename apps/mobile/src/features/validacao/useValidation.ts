@@ -5,9 +5,9 @@ import { toConsensus } from '@/data/mappers';
 import { isDemo } from '@/data/mode';
 import * as repo from '@/data/repo';
 import { type BlindAnalysis, adoptable, analyzeBlind, blindFromServer, buildComparison } from '@/features/validacao/comparison';
-import { useAppStore } from '@/state/appStore';
+import { labelsOfImage, useAppStore } from '@/state/appStore';
 import type { ConsensusResult, ImageItem } from '@/types';
-import { DEFAULT_LABELS, type ProjectLabel } from '@/utils/classes';
+import { type ProjectLabel } from '@/utils/classes';
 
 export interface QueueEntry {
   img: ImageItem;
@@ -57,6 +57,7 @@ export function useComparison(imageId: string | undefined) {
   const image = useAppStore((s) => s.images.find((i) => i.id === imageId));
   const analyses = useAppStore((s) => s.analyses);
   const users = useAppStore((s) => s.users);
+  const demoLabels = useAppStore((s) => labelsOfImage(s, imageId));
 
   const query = useQuery({
     queryKey: ['comparison', imageId],
@@ -70,7 +71,7 @@ export function useComparison(imageId: string | undefined) {
     if (isDemo) {
       if (!image) return { data: null, loading: false, denied: true };
       const cmp = buildComparison(image, analyses);
-      return { data: { image, ...cmp, labels: DEFAULT_LABELS, result: image.consensusResult ?? null }, loading: false, denied: false };
+      return { data: { image, ...cmp, labels: demoLabels, result: image.consensusResult ?? null }, loading: false, denied: false };
     }
     if (query.isPending) return { data: null, loading: true, denied: false };
     const res = query.data;
@@ -106,5 +107,5 @@ export function useComparison(imageId: string | undefined) {
       loading: false,
       denied: false,
     };
-  }, [image, analyses, users, query.isPending, query.data]);
+  }, [image, analyses, users, demoLabels, query.isPending, query.data]);
 }

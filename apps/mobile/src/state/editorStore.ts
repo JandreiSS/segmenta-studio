@@ -20,7 +20,7 @@ import * as repo from '@/data/repo';
 import { initialPreAnnotation, preMarkNonReagents } from '@/features/anotacao/preAnnotation';
 import { getSignedImageUrl } from '@/services/cloudflare';
 import { isNetworkError } from '@/services/supabase';
-import { useAppStore } from '@/state/appStore';
+import { labelsOfImage, useAppStore } from '@/state/appStore';
 import { clearDraft, readDraft, writeDraft } from '@/storage/drafts';
 import type { AnnotationMark, MarkLabel, MarkType, RpcFailure, SaveVersionResult } from '@/types';
 import { DEFAULT_LABELS, type ProjectLabel, sortLabels } from '@/utils/classes';
@@ -193,8 +193,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           activeVersion: analysis?.currentVersion ?? 0,
           readOnly: analysis?.status === 'finalizada',
           preAnnotation: [],
-          labels: DEFAULT_LABELS,
-          activeLabel: DEFAULT_LABELS[0].key,
+          labels: labelsOfImage(app, imageId),
+          activeLabel: firstActive(labelsOfImage(app, imageId), get().activeLabel),
           loading: false,
         });
       } else {

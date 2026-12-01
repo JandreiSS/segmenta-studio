@@ -204,6 +204,13 @@ interface AppState {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Classes do projeto a que a imagem pertence (R-24); sem projeto conhecido, as padrão. */
+export function labelsOfImage(state: { images: ImageItem[]; batches: Batch[]; labelsByProject: Record<string, ProjectLabel[]> }, imageId: string | null | undefined): ProjectLabel[] {
+  const image = state.images.find((i) => i.id === imageId);
+  const projectId = state.batches.find((b) => b.id === image?.batchId)?.projectId;
+  return (projectId && state.labelsByProject[projectId]) || DEFAULT_LABELS;
+}
+
 /** Demonstração: cada projeto começa com quem já avalia nele e com os validadores ativos (R-27). */
 function demoMembers(): ProjectMember[] {
   const now = new Date().toISOString();

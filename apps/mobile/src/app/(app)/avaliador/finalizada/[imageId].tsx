@@ -9,9 +9,9 @@ import * as repo from '@/data/repo';
 import { SlideView } from '@/features/anotacao/SlideView';
 import { useImageUrl } from '@/features/anotacao/useImageUrl';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
-import { useAppStore } from '@/state/appStore';
+import { labelsOfImage, useAppStore } from '@/state/appStore';
 import { useEditorStore } from '@/state/editorStore';
-import { classRows, countByClass, DEFAULT_LABELS, totalOf } from '@/utils/classes';
+import { classRows, countByClass, totalOf } from '@/utils/classes';
 
 // Análise finalizada em modo somente leitura (RF-24).
 export default function FinalizedReadOnlyView() {
@@ -21,7 +21,8 @@ export default function FinalizedReadOnlyView() {
   const analysis = useAppStore((s) => s.analyses.find((a) => a.imageId === imageId && a.evaluatorId === s.currentUser?.id));
   const [historyOpen, setHistoryOpen] = useState(false);
   // Classes do projeto: as do editor, se esta imagem acabou de ser aberta nele (R-24).
-  const labels = useEditorStore((s) => (s.imageId === imageId ? s.labels : DEFAULT_LABELS));
+  const projectLabels = useAppStore((s) => labelsOfImage(s, imageId));
+  const labels = useEditorStore((s) => (s.imageId === imageId ? s.labels : projectLabels));
 
   const imageUri = useImageUrl(imageId, image?.imageUrl);
 
