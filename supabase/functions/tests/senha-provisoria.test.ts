@@ -8,6 +8,7 @@ import { handler as gerarDeNovo } from '../admin-reset-password/handler.ts';
 import { handler as trocar } from '../auth-change-password/handler.ts';
 import { generateTempPassword, passwordProblem } from '../_shared/password.ts';
 
+const OUTRA = '00000000-0000-4000-8000-0000000000aa';
 const admin = (s: Record<string, unknown> = {}) =>
   rpc('my_session', { is_active: true, roles: ['admin'], two_factor_required: false, two_factor_verified: true, ...s });
 const criado = (c: { method: string; path: string }) =>
@@ -49,17 +50,17 @@ Deno.test('cadastro com senha provisória: conta com a senha, marca ligada e a s
 
 Deno.test('o admin gera uma nova senha provisória para outra pessoa', async () => {
   simular(tokenValido, admin(), senhaAlterada, perfil);
-  const res = await gerarDeNovo(post({ user_id: 'outra-pessoa' }, comToken));
+  const res = await gerarDeNovo(post({ user_id: OUTRA }, comToken));
   const body = await res.json();
   assertEquals(res.status, 200);
-  assertEquals((chamou('PUT', '/auth/v1/admin/users/outra-pessoa')[0].body as { password: string }).password, body.temp_password);
-  assertEquals(marca(), [[true, '/rest/v1/profiles?id=eq.outra-pessoa']]);
+  assertEquals((chamou('PUT', `/auth/v1/admin/users/${OUTRA}`)[0].body as { password: string }).password, body.temp_password);
+  assertEquals(marca(), [[true, `/rest/v1/profiles?id=eq.${OUTRA}`]]);
   restaurar();
 });
 
 Deno.test('gerar senha provisória: só o admin, e nunca para a própria conta', async () => {
   simular(tokenValido, admin({ roles: ['gestor'] }));
-  assertEquals((await gerarDeNovo(post({ user_id: 'outra-pessoa' }, comToken))).status, 403);
+  assertEquals((await gerarDeNovo(post({ user_id: OUTRA }, comToken))).status, 403);
   simular(tokenValido, admin());
   assertEquals((await gerarDeNovo(post({ user_id: USUARIO.id }, comToken))).status, 400);
   assertEquals(chamadas.filter((c) => c.method === 'PUT').length, 0);
@@ -69,7 +70,7 @@ Deno.test('gerar senha provisória: só o admin, e nunca para a própria conta',
 const pessoa = rpc('my_session', { is_active: true, roles: ['avaliador'], must_change_password: true });
 const senhaAtual = (certa: boolean) => (c: { method: string; path: string }) =>
   c.method === 'POST' && c.path.startsWith('/auth/v1/token')
-    ? certa ? resposta({ access_token: 't', refresh_token: 'r', user: USUARIO }) : resposta({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400)
+    ? certa ? resposta({ access_token: 't', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: { ...USUARIO, aud: 'authenticated' } }) : resposta({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400)
     : undefined;
 
 Deno.test('trocar: confere a senha provisória, grava a nova e desliga a marca', async () => {
