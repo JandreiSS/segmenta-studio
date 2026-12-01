@@ -1,8 +1,8 @@
 <div align="center">
 
-# Ki67
+# Segmenta Studio
 
-**Anotação cega e versionada de imagens de imuno-histoquímica Ki-67, na web, no Android e no iOS, a partir de uma única base de código.**
+**Anotação cega e versionada de imagens por classes definidas em cada projeto, na web, no Android e no iOS, a partir de uma única base de código.**
 
 [![Status: MVP em teste](https://img.shields.io/badge/status-MVP%20em%20teste-0F766E)](docs/03-planejamento.md)
 [![Plataformas: web, Android e iOS](https://img.shields.io/badge/plataformas-web%20%7C%20Android%20%7C%20iOS-334155)](docs/01-visao-e-requisitos.md#7-requisitos-não-funcionais)
@@ -17,11 +17,11 @@
 </div>
 
 > [!NOTE]
-> **MVP em teste.** O app (Segmenta Studio Ki-67 IHC) está implementado: banco com as regras de cegamento, versões e log, Edge Functions e todas as telas dos quatro papéis. Ele já roda em **modo demonstração**, sem nenhuma conta em nuvem. O teste com um projeto Supabase e um bucket R2 reais e nos celulares ainda está em andamento; a situação detalhada está em [03 · Planejamento](docs/03-planejamento.md#1-marcos-e-entregas). As imagens abaixo são os protótipos iniciais.
+> **MVP em teste.** O app (Segmenta Studio) está implementado: banco com as regras de cegamento, versões e log, Edge Functions e todas as telas dos quatro papéis. Ele já roda em **modo demonstração**, sem nenhuma conta em nuvem. O teste com um projeto Supabase e um bucket R2 reais e nos celulares ainda está em andamento; a situação detalhada está em [03 · Planejamento](docs/03-planejamento.md#1-marcos-e-entregas). As imagens abaixo são os protótipos iniciais.
 
 ## O que é
 
-O **Ki67** é uma plataforma para estudos com o marcador Ki-67. O gestor do projeto distribui imagens de lâminas a quantos avaliadores quiser, cada avaliador marca de forma independente e cega quais núcleos são reagentes (marrons) e quais não são (azul-claros), e um validador compara as análises da mesma imagem com métricas de concordância. Cada salvamento vira uma versão e cada ação entra num log que ninguém altera.
+O **Segmenta Studio** é uma plataforma genérica de anotação de imagens para pesquisa. Cada projeto define as próprias **classes** de marcação (por exemplo, núcleos reagentes e não reagentes num estudo de Ki-67, ou qualquer outra divisão que o estudo precise). O gestor do projeto distribui as imagens à equipe, cada avaliador marca de forma independente e cega, e um validador compara as análises da mesma imagem pela contagem de cada classe e pela concordância espacial. Versões só nascem quando o avaliador salva de propósito, e cada ação entra num log que ninguém altera. O nome do repositório (`ki67`) vem do primeiro estudo que usou a plataforma.
 
 <p align="center">
   <img src="docs/img/prototipo-anotacao-web.svg" alt="Protótipo da tela de anotação na web: imagem com núcleos marcados como reagentes e não reagentes, ferramentas à esquerda e painel de labels, contagem, observação e botão Finalizar análise à direita" width="100%">
@@ -50,10 +50,10 @@ Cada passo gera um registro no log de auditoria. O gestor define o N de cada lot
 | Login com e-mail e senha (o 2FA por e-mail está desligado a pedido do professor; volta pela opção `require_two_factor`) | Aba Em andamento |
 | Usuários e papéis cadastrados pelo admin; projetos conduzidos por um gestor | Diff entre versões |
 | Upload em lote, com hash SHA-256 de cada original e remoção de metadados | Versionamento das imagens |
-| Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer | Labels configuráveis |
-| Pré-marcação dos núcleos não reagentes e imagem já pré-anotada | Reabertura de análise finalizada |
-| Índice Ki-67 calculado na tela | Modo offline completo |
-| Comparação das N análises e métricas de concordância | |
+| Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer | Ferramentas de desenho de consenso |
+| Classes por projeto (até 20 ativas), editadas pelo admin e pelo gestor, com histórico destacado | Reabertura de análise finalizada |
+| Pré-marcação por cor (imuno-histoquímica) nos projetos com as classes padrão | Modo offline completo |
+| Comparação das N análises: contagem por classe, concordância espacial e consenso | |
 | Cegamento garantido pelo banco (RLS), não só pela tela | |
 | Rascunho automático (no aparelho e no servidor, sem poluir o histórico), versões só no "Salvar", histórico com restauração | |
 | Log de auditoria que ninguém edita ou apaga | |
@@ -136,7 +136,7 @@ Todos rodam na pasta `ki67`.
 | `npm run dev:web` | Abre o app no navegador, em http://localhost:8081 |
 | `npm run dev:app` | Inicia o Expo (Metro) e mostra o QR code para o Expo Go |
 | `npm run dev:android` | Abre o app no emulador Android |
-| `npm test` | Testes do índice Ki-67, da limpeza de metadados e da pré-anotação |
+| `npm test` | Testes das classes e contagens, da limpeza de metadados, do rascunho e da pré-anotação |
 | `npm run typecheck` | Checagem de tipos do TypeScript |
 | `npm run lint` | ESLint |
 

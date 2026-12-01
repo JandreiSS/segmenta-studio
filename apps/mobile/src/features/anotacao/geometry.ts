@@ -3,7 +3,7 @@
  * visualizações somente leitura.
  *
  * As marcações guardam x/y em PERCENTUAL da imagem original (0–100), o mesmo
- * formato do protótipo e de src/utils/ki67.ts. Para o Labelme, generateLabelmeJson
+ * formato do protótipo e de src/utils/classes.ts. Para o Labelme, generateLabelmeJson
  * converte para pixels da imagem original (D5).
  */
 import type { AnnotationMark } from '@/types';

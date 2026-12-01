@@ -129,9 +129,7 @@ export interface ProjectAnalysisRow {
   project_id: string;
   marks: AnnotationMark[] | null;
   observation: string | null;
-  reagents_count: number | null;
-  non_reagents_count: number | null;
-  ki67_index: number | null;
+  class_counts: Record<string, number> | null;
   content_sha256: string | null;
 }
 
@@ -157,9 +155,7 @@ export function toVersion(v: DbAnalysisVersion): AnalysisVersion {
     versionNumber: v.version_number,
     createdAt: v.created_at,
     savedBy: v.device,
-    reagentsCount: v.reagents_count,
-    nonReagentsCount: v.non_reagents_count,
-    ki67Index: v.ki67_index === null ? null : Number(v.ki67_index),
+    classCounts: v.class_counts ?? {},
     marks: v.marks as unknown as AnnotationMark[],
     observation: v.observation,
   };
@@ -172,16 +168,11 @@ export function toConsensus(c: Omit<DbConsensusResult, 'validator_id' | 'adopted
     validatorId: c.validator_id ?? '',
     validatorName: users.find((u) => u.id === c.validator_id)?.name ?? 'Validador',
     adoptedAnalysisCode: c.kind === 'escolha' ? `Análise ${c.adopted_blind_code} adotada` : 'Consenso',
-    consensusKi67: Number(c.consensus_ki67),
-    reagentsCount: c.reagents_count ?? 0,
-    nonReagentsCount: c.non_reagents_count ?? 0,
+    classCounts: c.class_counts ?? {},
     justification: c.justification,
     frozenAt: c.frozen_at,
     isImmutable: true,
     hashSHA256: c.content_sha256,
-    iccScore: Number(c.icc_score ?? 0),
-    divergenceDeltaPP: Number(c.divergence_delta_pp ?? 0),
-    spatialAgreementPct: Number(c.spatial_agreement_pct ?? 0),
   };
 }
 

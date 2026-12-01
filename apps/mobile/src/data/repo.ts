@@ -19,6 +19,7 @@ import {
 import { getSignedImageUrls } from '@/services/cloudflare';
 import { deviceLabel } from '@/services/device';
 import { ApiError, rpc, supabase } from '@/services/supabase';
+import { type ProjectLabel } from '@/utils/classes';
 import type {
   AnalysisVersion,
   AuditLog,
@@ -60,10 +61,13 @@ export interface RoleData {
   images: ImageItem[];
   analyses: EvaluatorAnalysis[];
   auditLogs: AuditLog[];
-  validationIndices: Record<string, number[]>;
+  /** imageId → análises finalizadas (fila do validador). */
+  validationFinalized: Record<string, number>;
   imageVersions: Record<string, string>; // imageId → imageVersionId
   /** R-27: equipes dos projetos (só o gestor carrega). */
   projectMembers?: ProjectMember[];
+  /** R-24: classes de cada projeto (gestor e admin). */
+  labelsByProject?: Record<string, ProjectLabel[]>;
 }
 
 interface VersionRow {
@@ -96,13 +100,13 @@ export async function loadRoleData(role: UserRole, me: User): Promise<RoleData> 
     : role === 'Validador' ? loadValidator(me)
     : role === 'Gestor' ? loadManager(me)
     : loadAdmin(me));
-  return { ...data, projectMembers: data.projectMembers ?? [] };
+  return { ...data, projectMembers: data.projectMembers ?? [], labelsByProject: data.labelsByProject ?? {} };
 }
 
 async function loadEvaluator(me: User): Promise<RoleData> {
   const own = await rows<ProjectAnalysisRow>(supabase.from('v_project_analyses').select('*').eq('evaluator_id', me.id));
   const imageIds = unique(own.map((r) => r.image_id));
-  if (!imageIds.length) return { users: [me], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationIndices: {}, imageVersions: {} };
+  if (!imageIds.length) return { users: [me], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationFinalized: {}, imageVersions: {} };
 
   const [images, versions] = await Promise.all([
     rows<DbImage>(supabase.from('images').select('*').in('id', imageIds)),
@@ -130,7 +134,7 @@ async function loadEvaluator(me: User): Promise<RoleData> {
     }),
     analyses: own.map((r) => toAnalysis(r)),
     auditLogs: [],
-    validationIndices: {},
+    validationFinalized: {},
     imageVersions: Object.fromEntries(Object.values(latest).map((v) => [v.image_id, v.id])),
   };
 }
@@ -150,8 +154,6 @@ interface QueueRow {
   image_version_id: string | null;
   width_px: number | null;
   height_px: number | null;
-  ki67_indices: (number | string)[];
-  consensus_ki67: number | string | null;
 }
 
 async function loadValidator(me: User): Promise<RoleData> {
@@ -172,8 +174,8 @@ async function loadValidator(me: User): Promise<RoleData> {
     requiredEvaluatorsCount: q.evaluators_per_image,
     status: q.status === 'validada' ? 'validada' : 'pronta_para_validacao',
     consensusResult:
-      q.consensus_ki67 !== null
-        ? { id: '', imageId: q.image_id, validatorId: '', validatorName: '', consensusKi67: Number(q.consensus_ki67), reagentsCount: 0, nonReagentsCount: 0, justification: '', frozenAt: q.ready_since, isImmutable: true, hashSHA256: '', iccScore: 0, divergenceDeltaPP: 0, spatialAgreementPct: 0 }
+      q.status === 'validada'
+        ? { id: '', imageId: q.image_id, validatorId: '', validatorName: '', classCounts: {}, justification: '', frozenAt: q.ready_since, isImmutable: true, hashSHA256: '' }
         : undefined,
   }));
   return {
@@ -183,7 +185,7 @@ async function loadValidator(me: User): Promise<RoleData> {
     images,
     analyses: [],
     auditLogs: [],
-    validationIndices: Object.fromEntries(queue.map((q) => [q.image_id, q.ki67_indices.map(Number)])),
+    validationFinalized: Object.fromEntries(queue.map((q) => [q.image_id, Number(q.finalized_count)])),
     imageVersions: Object.fromEntries(queue.filter((q) => q.image_version_id).map((q) => [q.image_id, q.image_version_id as string])),
   };
 }
@@ -191,9 +193,9 @@ async function loadValidator(me: User): Promise<RoleData> {
 async function loadManager(me: User): Promise<RoleData> {
   const projects = await rows<DbProject>(supabase.from('projects').select('*').eq('manager_id', me.id).order('created_at'));
   const pids = projects.map((p) => p.id);
-  if (!pids.length) return { users: [me], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationIndices: {}, imageVersions: {} };
+  if (!pids.length) return { users: [me], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationFinalized: {}, imageVersions: {} };
 
-  const [batches, images, versions, analysisRows, consensus, profiles, logs, memberRows, candidates] = await Promise.all([
+  const [batches, images, versions, analysisRows, consensus, profiles, logs, memberRows, candidates, labelRows] = await Promise.all([
     rows<DbBatch>(supabase.from('batches').select('*').in('project_id', pids).order('created_at', { ascending: false })),
     rows<DbImage>(supabase.from('images').select('*').in('project_id', pids).order('code')),
     rows<VersionRow>(supabase.from('image_versions').select('id, image_id, version_number, width_px, height_px, images!inner(project_id)').in('images.project_id', pids)),
@@ -203,6 +205,7 @@ async function loadManager(me: User): Promise<RoleData> {
     rows<DbAuditLog>(supabase.from('audit_logs').select('*').in('project_id', pids).order('id', { ascending: false }).limit(AUDIT_LIMIT)),
     rows<DbProjectMember>(supabase.from('project_members').select('*').in('project_id', pids).order('added_at')),
     rpc<TeamCandidate[]>('team_candidates').catch(() => [] as TeamCandidate[]),
+    loadLabels(pids),
   ]);
   const users = profiles.map(toUser);
   // R-27: candidatos à equipe (um validador novo não aparece pelo RLS de profiles).
@@ -233,6 +236,7 @@ async function loadManager(me: User): Promise<RoleData> {
   return {
     users,
     projectMembers: memberRows.map(toMember),
+    labelsByProject: labelRows,
     projects: projects.map((p) => toProject(p, users, batches.filter((b) => b.project_id === p.id).length)),
     batches: batches.map((b) => {
       const imgs = mappedImages.filter((i) => i.batchId === b.id);
@@ -241,7 +245,7 @@ async function loadManager(me: User): Promise<RoleData> {
     images: mappedImages,
     analyses: analysisRows.map((r) => toAnalysis(r)),
     auditLogs: logs.map(toAuditLog),
-    validationIndices: {},
+    validationFinalized: {},
     imageVersions: Object.fromEntries(Object.values(latest).map((v) => [v.image_id, v.id])),
   };
 }
@@ -261,7 +265,7 @@ async function loadAdmin(me: User): Promise<RoleData> {
     images: [], // o admin não vê imagens nem anotações (papel do sistema, não do estudo)
     analyses: [],
     auditLogs: logs.map(toAuditLog),
-    validationIndices: {},
+    validationFinalized: {},
     imageVersions: {},
   };
 }
@@ -340,22 +344,19 @@ export const restoreVersion = (analysisId: string, versionNumber: number, base: 
 export const loadComparison = (imageId: string) =>
   rpc<ComparisonResult | RpcFailure>('get_comparison', { p_image_id: imageId, p_device: deviceLabel() });
 
+/** R-09: fecha adotando uma análise ou gravando as marcações de consenso (sem índice). */
 export function submitValidation(input: {
   imageId: string;
   adoptedBlindCode?: string;
-  consensusKi67: number;
+  consensusMarks?: unknown[];
   justification: string;
-  iccScore: number;
-  spatialAgreementPct: number;
 }) {
   return rpc<{ ok: boolean; error?: string }>('submit_validation', {
     p_image_id: input.imageId,
     p_kind: input.adoptedBlindCode ? 'escolha' : 'consenso',
     p_justification: input.justification,
     p_adopted_blind_code: input.adoptedBlindCode ?? null,
-    p_consensus_marks: null,
-    p_consensus_ki67: input.adoptedBlindCode ? null : input.consensusKi67,
-    p_metrics: { icc_score: input.iccScore, spatial_agreement_pct: input.spatialAgreementPct },
+    p_consensus_marks: input.adoptedBlindCode ? null : (input.consensusMarks ?? []),
     p_device: deviceLabel(),
   });
 }
@@ -409,6 +410,30 @@ export async function createProject(name: string, description: string, managerId
   const code = `${abbr}-${new Date().getFullYear()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   const { error } = await supabase.from('projects').upsert({ code, name, description, manager_id: managerId, request_id: requestId }, ONCE);
   if (error) throw new ApiError(error.message, error.code);
+}
+
+// --- Classes do projeto (R-24) ------------------------------------------------------
+
+interface DbLabelRow {
+  project_id: string;
+  key: string;
+  name: string;
+  color: string;
+  symbol: ProjectLabel['symbol'];
+  is_active: boolean;
+  sort_order: number;
+}
+
+/** Classes de cada projeto, na ordem do projeto (inclui as inativas). */
+export async function loadLabels(projectIds: string[]): Promise<Record<string, ProjectLabel[]>> {
+  if (!projectIds.length) return {};
+  const list = await rows<DbLabelRow>(supabase.from('labels').select('project_id, key, name, color, symbol, is_active, sort_order')
+    .in('project_id', projectIds).order('sort_order'));
+  const byProject: Record<string, ProjectLabel[]> = {};
+  for (const l of list) {
+    (byProject[l.project_id] ??= []).push({ key: l.key, name: l.name, color: l.color, symbol: l.symbol, isActive: l.is_active, sortOrder: l.sort_order });
+  }
+  return byProject;
 }
 
 // --- Equipe do projeto (R-27) ---------------------------------------------------------

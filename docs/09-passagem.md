@@ -52,6 +52,8 @@ Depois, confira:
 - CPU e memória da `r2-confirm-upload` com arquivos perto de 50 MB.
 - Um cabeçalho `x-forwarded-for` forjado não deve driblar o limite de login (R-14).
 
+**Deploy da mudança para genérico (R-09/R-24):** as migrações `20261201120000` a `20261201140000` removem o índice e mudam funções que o app usa. Elas só podem ir **junto com o app atualizado** e **com a limpeza dos dados de teste** (`supabase/reset_dados_teste.sql`, na branch do administrador), porque os registros antigos foram selados com os campos removidos.
+
 ## 4. O que falta fazer
 
 Na ordem sugerida pelo [06](06-plano-de-execucao.md):
@@ -67,9 +69,10 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | ~~R-28~~ | Feito em 30/11 (partes 1 e 2): o autosave guarda só um rascunho (no aparelho e no servidor, sem versão nem log); versão só no "Salvar". Migração `20261130130000` | Concluída |
 | ~~R-25~~ | Feito em 30/11: o admin edita o projeto e troca o gestor (tela Projetos > Editar). O banco já aplicava as regras; agora há testes (`99-editar-projeto`) | Concluída |
 | ~~R-27~~ | Feito em 30/11 (3 partes): equipe do projeto (só a equipe recebe imagens e valida; retirar não apaga nada; vaga liberada para substituto), tela **Equipe** do gestor e decisão, com justificativa, sobre as análises de quem saiu (contam até o gestor decidir o contrário) | Concluída |
-| R-24, R-29, R-30 | Classes por projeto, comparar versões, reavaliação | Funcionalidades de produto |
+| R-24 | Banco e app feitos em 01/12 (classes por projeto, até 20 ativas, log destacado). Falta a **tela Classes** (parte 4) | Tela pendente |
+| R-29, R-30 | Comparar versões, reavaliação | Funcionalidades de produto |
 | R-08 | Tipos do banco gerados pelo `supabase gen types` e conferidos no CI | |
-| R-09 | Fechamento da validação só com contagens | **Bloqueada**: ver o 06 |
+| ~~R-09~~ | Feito em 01/12: o sistema é genérico (Segmenta Studio). Sem índice, ICC ou divergência; contagem por classe (`class_counts`) e consenso pelas marcações em que todas as análises concordam | Concluída |
 | R-07 | Mover `apps/mobile` → `frontend/` e `supabase/` → `backend/supabase/` | Só no fim, num momento sem PRs abertos |
 
 **Achados que ainda não viraram tarefa.** Os testes de caracterização do banco mostraram o comportamento atual, mas nada foi mudado:

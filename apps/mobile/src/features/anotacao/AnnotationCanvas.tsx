@@ -26,6 +26,7 @@ import {
   zoomAt,
 } from '@/features/anotacao/geometry';
 import { MarksLayer } from '@/features/anotacao/MarksLayer';
+import type { ProjectLabel } from '@/utils/classes';
 import type { Tool } from '@/state/editorStore';
 import type { AnnotationMark, MarkLabel } from '@/types';
 
@@ -51,6 +52,8 @@ interface Props {
   /** Abre o menu da marcação na posição (x, y) da tela, relativa ao canvas. */
   onMarkMenu: (id: string, x: number, y: number) => void;
   onZoomChange?: (zoom: number) => void;
+  /** Classes do projeto (R-24): cor e símbolo de cada marcação. */
+  labels?: ProjectLabel[];
 }
 
 type Mode = 'none' | 'pan' | 'pinch' | 'point' | 'box' | 'polygon' | 'move';
@@ -61,7 +64,7 @@ const LOUPE = 96;
 const LOUPE_ZOOM = 2.5;
 
 export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function AnnotationCanvas(props, ref) {
-  const { uri, imageWidth, imageHeight, marks, selectedId, darkBackground, showGrid, tool } = props;
+  const { uri, imageWidth, imageHeight, marks, selectedId, darkBackground, showGrid, tool, labels } = props;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewport, setViewport] = useState<Viewport>({ zoom: 1, panX: 0, panY: 0 });
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null);
@@ -366,7 +369,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             cachePolicy="none"
             style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.width, height: rect.height, opacity: 0.95 }}
           />
-          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} />
+          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} labels={labels} />
         </View>
       ) : null}
       {loupeView}

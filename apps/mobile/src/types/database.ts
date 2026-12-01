@@ -10,7 +10,6 @@ export type DbAnalysisStatus = 'pendente' | 'em_andamento' | 'finalizada';
 export type DbVersionKind = 'autosave' | 'manual' | 'finalizacao' | 'restauracao' | 'reabertura';
 export type DbValidationKind = 'escolha' | 'consenso';
 export type DbAuditCategory = 'auth' | 'annotation' | 'validation' | 'batch' | 'user_management' | 'security' | 'export';
-export type DbLabelIndexRole = 'positivo' | 'negativo' | 'ignorar';
 export type DbLabelSymbol = 'circulo' | 'anel' | 'quadrado' | 'triangulo' | 'losango';
 
 /** Marcação gravada no JSONB `marks` (mesmo formato de AnnotationMark). */
@@ -58,7 +57,6 @@ export interface DbLabel {
   name: string;
   color: string;
   symbol: DbLabelSymbol;
-  index_role: DbLabelIndexRole;
   is_active: boolean;
   sort_order: number;
   created_at: string;
@@ -132,9 +130,7 @@ export interface DbAnalysisVersion {
   kind: DbVersionKind;
   marks: DbMark[];
   observation: string;
-  reagents_count: number;
-  non_reagents_count: number;
-  ki67_index: number | null;
+  class_counts: Record<string, number>;
   restored_from_version: number | null;
   device: string;
   content_sha256: string;
@@ -150,13 +146,7 @@ export interface DbConsensusResult {
   adopted_version_id: string | null;
   adopted_blind_code: string | null;
   consensus_marks: DbMark[] | null;
-  reagents_count: number | null;
-  non_reagents_count: number | null;
-  consensus_ki67: number;
-  icc_score: number | null;
-  divergence_delta_pp: number | null;
-  spatial_agreement_pct: number | null;
-  agreement_metrics: Record<string, unknown>;
+  class_counts: Record<string, number>;
   justification: string;
   device: string;
   content_sha256: string;
@@ -201,9 +191,7 @@ export interface DbMyAnalysisRow {
   batch_name: string;
   project_id: string;
   project_name: string;
-  reagents_count: number | null;
-  non_reagents_count: number | null;
-  ki67_index: number | null;
+  class_counts: Record<string, number> | null;
 }
 
 export interface DbBatchProgressRow {
@@ -292,7 +280,8 @@ export interface LabelInfo {
   name: string;
   color: string;
   symbol: DbLabelSymbol;
-  index_role: DbLabelIndexRole;
+  /** R-24: inativa só desenha marcações antigas. */
+  is_active?: boolean;
 }
 
 export interface OpenAnalysisResult {
@@ -327,9 +316,7 @@ export interface OpenAnalysisResult {
     kind: DbVersionKind;
     marks: DbMark[];
     observation: string;
-    reagents: number;
-    non_reagents: number;
-    ki67_index: number | null;
+    class_counts: Record<string, number>;
     created_at: string;
     content_sha256: string;
   } | null;
@@ -339,9 +326,7 @@ export interface OpenAnalysisResult {
 export interface SaveVersionResult {
   ok: true;
   version_number: number;
-  reagents: number;
-  non_reagents: number;
-  ki67_index: number | null;
+  class_counts: Record<string, number>;
   saved_at: string;
   image_ready?: boolean;
 }
@@ -394,23 +379,19 @@ export interface ComparisonResult {
     finalized_at: string;
     marks: DbMark[];
     observation: string;
-    reagents: number;
-    non_reagents: number;
-    ki67_index: number | null;
+    class_counts: Record<string, number>;
     content_sha256: string;
     /** R-27 */
     evaluator_removed?: boolean;
     counts?: boolean;
   }>;
-  metrics: { min: number | null; max: number | null; delta_pp: number | null; median: number | null };
   result: Omit<DbConsensusResult, 'validator_id' | 'adopted_analysis_id' | 'adopted_version_id'> | null;
 }
 
 export interface SubmitValidationResult {
   ok: true;
   id: string;
-  consensus_ki67: number;
-  divergence_delta_pp: number | null;
+  class_counts: Record<string, number>;
   content_sha256: string;
   frozen_at: string;
 }

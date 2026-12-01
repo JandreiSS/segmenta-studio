@@ -1,7 +1,7 @@
 {
   "name": "ki67",
   "private": true,
-  "description": "Segmenta Studio Ki-67 IHC: anotação cega e versionada de imagens Ki-67 (web, Android e iOS).",
+  "description": "Segmenta Studio: anotação cega e versionada de imagens por classes definidas em cada projeto (web, Android e iOS).",
   "license": "MIT",
   "scripts": {
     "postinstall": "npm --prefix apps/mobile install",

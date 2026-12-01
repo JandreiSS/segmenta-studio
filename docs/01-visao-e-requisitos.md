@@ -4,6 +4,8 @@
 
 **Neste documento:** [1. Problema e público](#1-problema-e-público) · [2. Objetivos](#2-objetivos) · [3. Papéis](#3-papéis) · [4. Escopo por fase](#4-escopo-por-fase) · [5. Requisitos funcionais](#5-requisitos-funcionais) · [6. Cenários críticos](#6-cenários-críticos) · [7. Requisitos não funcionais](#7-requisitos-não-funcionais) · [8. Privacidade e LGPD](#8-privacidade-e-lgpd) · [9. Regras de negócio](#9-regras-de-negócio) · [10. Fora do escopo](#10-fora-do-escopo) · [11. Perguntas em aberto](#11-perguntas-em-aberto) · [12. Glossário](#12-glossário)
 
+> **Mudança de rumo (01/12/2026, R-09 e R-24).** O sistema passou a ser **genérico** (Segmenta Studio): o Ki-67 é um dos projetos, não a aplicação. Cada projeto define as próprias classes de marcação (até 20 ativas), o app **não calcula nem mostra índice** e tudo usa a **contagem de cada classe**. O texto abaixo ainda descreve o estudo de Ki-67 como exemplo; os requisitos RF-12, RF-17, RF-19, RF-31 e RF-40 foram revistos.
+
 ---
 
 ## 1. Problema e público
@@ -86,7 +88,7 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 | RF-16 | Marcar quais núcleos são reagentes | MVP | Atendido pelo RF-12 com a label "reagente". Trocar a label de uma marcação existente é uma ação que pode ser desfeita. |
 | RF-17 | Botão "pré-marcar não reagentes" (núcleos azul-claros) para o avaliador revisar | MVP | O botão cria pontos "não reagente" com origem `pre_anotacao` sobre os núcleos azul-claros encontrados por limiar de cor. Nenhum ponto automático é salvo sem passar pela revisão, e cada ponto aceito, movido ou removido fica registrado. |
 | RF-18 | Imagem abre já pré-anotada por padrão; avaliador aceita, corrige ou remove | MVP | Ao abrir uma análise `PENDENTE`, as marcações automáticas da imagem aparecem diferentes das manuais (contorno tracejado), e aceitar, corrigir ou remover cada uma é registrado (premissa da [Q2](#11-perguntas-em-aberto)). Todos os avaliadores da imagem recebem a mesma pré-anotação. |
-| RF-19 | Contagem por label e cálculo automático do índice Ki-67 | MVP | O painel mostra a contagem por label e o índice (fórmula abaixo) com uma casa decimal, atualizado a cada marcação. Sem nenhum núcleo contado exibe "—" em vez de dividir por zero. |
+| RF-19 | Contagem por classe do projeto (revisado no R-09: sem índice) | MVP | O painel mostra uma linha por classe ativa do projeto, com a quantidade e o percentual do total, atualizados a cada marcação. O servidor recalcula a contagem de cada classe ao salvar (`class_counts`) e nunca confia nos totais enviados pelo app. Nenhum índice é calculado. |
 | RF-20 | Campo de observação livre por imagem | MVP | Texto de até 2.000 caracteres, salvo junto com a versão da análise e visível só ao autor, aos validadores e ao gestor do projeto. |
 | RF-21 | Salvamento automático do rascunho, "Salvar versão" e "finalizar análise" | MVP | (Revisado no R-28.) Toda alteração fica guardada como **rascunho** sem ação do usuário: no aparelho na hora, e no servidor em até 30 s. O rascunho não cria versão nem entra no log de auditoria; só "Salvar versão" e "Finalizar" criam versão e registro. O indicador mostra "Salvo · vN" ou "Rascunho guardado · falta salvar". "Finalizar" pede confirmação, muda o status para `FINALIZADA` e bloqueia novas edições. |
 
@@ -119,7 +121,7 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 | --- | --- | --- | --- |
 | RF-29 | Cada imagem é anotada por N avaliadores independentes, com N definido pelo gestor em cada lote (não fixo em 3) | MVP | O gestor define N ao criar o lote (padrão 3, mínimo 1). Cada imagem só pode ser atribuída a exatamente N avaliadores distintos, e uma atribuição além de N é recusada. Lotes com N maior ou igual a 2 vão para comparação. |
 | RF-30 | Visão comparativa (sobreposição ou lado a lado), só para validador e gestor | MVP | O validador vê as N análises finalizadas lado a lado ou sobrepostas, identificadas por letras (A, B, C...) sem o nome de quem anotou. Um avaliador que acessa a rota recebe 403. (R-27) As análises de quem saiu da equipe aparecem marcadas ("Avaliador saiu do projeto"); a que o gestor excluir, com justificativa, aparece como "Não conta", fica fora das métricas e não pode ser adotada. |
-| RF-31 | Métricas de concordância (diferença de índice, concordância por ponto) | MVP | A tela mostra o índice de cada análise, a diferença entre o maior e o menor, em pontos percentuais, e o percentual de marcações que coincidem entre as análises dentro de uma tolerância em pixels. |
+| RF-31 | Concordância entre as análises (revisado no R-09) | MVP | A comparação mostra a contagem por classe de cada análise, a concordância espacial (marcações da mesma classe no mesmo lugar, tolerância de 3,5%), o número de marcações em consenso e o mapa de divergências. O validador fecha adotando uma análise ou gravando o consenso: as marcações em que todas as análises que contam concordam. |
 | RF-32 | Registro do resultado validado ou de consenso | MVP | O validador escolhe uma das análises ou registra um consenso com justificativa. O resultado fica imutável, com autor e data/hora, e a imagem passa para `VALIDADA`. |
 
 ### 5.7 Versionamento (estilo GitHub)
@@ -143,7 +145,7 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 
 | ID | Requisito | Fase | Critério de aceitação |
 | --- | --- | --- | --- |
-| RF-40 | Exportar anotações em JSON no formato do Labelme e relatório CSV com contagens e índice por imagem (gestor) | MVP | A exportação de um lote gera um JSON por imagem e análise no formato do Labelme, com pontos, caixas e polígonos, que abre no Labelme sem erro, e um CSV com imagem, avaliador, contagem por label e índice. Toda exportação vai para o log. |
+| RF-40 | Exportar anotações em JSON no formato do Labelme e relatório CSV com a contagem de cada classe (gestor) | MVP | O JSON do Labelme usa o nome da classe do projeto em cada forma. O CSV tem uma coluna por classe do projeto e o total; nenhuma coluna de índice (R-09). Toda exportação entra no log. |
 
 ### 5.10 Requisitos derivados
 

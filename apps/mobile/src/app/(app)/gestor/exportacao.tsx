@@ -12,21 +12,21 @@ import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScop
 import { saveTextFile } from '@/services/download';
 import { useAppStore } from '@/state/appStore';
 import type { EvaluatorAnalysis, ImageItem } from '@/types';
-import { calculateKi67Index, countMarks, formatKi67, generateCsvExport, generateLabelmeJson } from '@/utils/ki67';
+import { type ClassCounts, countByClass, DEFAULT_LABELS, generateCsvExport, generateLabelmeJson, sortLabels, totalOf } from '@/utils/classes';
 
 interface Row {
   analysis: EvaluatorAnalysis;
   image: ImageItem;
-  reagents: number;
-  nonReagents: number;
-  ki67: number | null;
+  counts: ClassCounts;
 }
 
 const PAGE_SIZE = 10;
 
 // Todas as análises do projeto e exportação LabelMe/CSV (RF-40). Toda exportação vai para o log.
 export default function AnalysesExportScreen() {
-  const { batches, images, analyses } = useManagerScope();
+  const { project, batches, images, analyses } = useManagerScope();
+  const labels = useAppStore((s) => (project && s.labelsByProject[project.id]) || DEFAULT_LABELS);
+  const shownLabels = sortLabels(labels).filter((l) => l.isActive).slice(0, 4); // a tabela mostra até 4; o CSV traz todas
   const addAuditLog = useAppStore((s) => s.addAuditLog);
   const showToast = useAppStore((s) => s.showToast);
   const [batchId, setBatchId] = useState<string>('all');
@@ -37,14 +37,7 @@ export default function AnalysesExportScreen() {
   const rows: Row[] = analyses
     .map((analysis) => {
       const image = images.find((i) => i.id === analysis.imageId)!;
-      const c = countMarks(analysis.marks);
-      return {
-        analysis,
-        image,
-        reagents: c.reagents,
-        nonReagents: c.nonReagents,
-        ki67: analysis.marks.length ? calculateKi67Index(c.reagents, c.nonReagents) : null,
-      };
+      return { analysis, image, counts: countByClass(analysis.marks) };
     })
     .filter((r) => r.image && (batchId === 'all' || r.image.batchId === batchId))
     .filter((r) => !term || r.image.code.toLowerCase().includes(term) || r.analysis.evaluatorCode.toLowerCase().includes(term));
@@ -59,19 +52,17 @@ export default function AnalysesExportScreen() {
   const exportCsv = async () => {
     const csv = generateCsvExport(
       batchName,
+      labels,
       rows.map((r) => ({
         imageCode: r.image.code,
         evaluatorCode: r.analysis.evaluatorCode, // anonimizado: nunca o nome
-        reagents: r.reagents,
-        nonReagents: r.nonReagents,
-        total: r.reagents + r.nonReagents,
-        ki67Index: r.ki67,
+        counts: r.counts,
         status: r.analysis.status,
         lastSavedAt: r.analysis.lastSavedAt,
         observation: r.analysis.observation,
       })),
     );
-    await saveTextFile(`segmenta_ki67_${stamp}.csv`, `\uFEFF${csv}`, 'text/csv');
+    await saveTextFile(`segmenta_${stamp}.csv`, `\uFEFF${csv}`, 'text/csv');
     addAuditLog('EXPORTACAO', 'export', `CSV · ${batchName} · ${rows.length} análises.`);
     showToast(`Exportação CSV concluída: ${rows.length} análise(s).`);
   };
@@ -82,7 +73,7 @@ export default function AnalysesExportScreen() {
       return;
     }
     for (const r of list) {
-      const json = generateLabelmeJson(r.image.code, r.image.width, r.image.height, r.analysis.marks);
+      const json = generateLabelmeJson(r.image.code, r.image.width, r.image.height, r.analysis.marks, labels);
       await saveTextFile(`${r.image.code}_${r.analysis.evaluatorCode.replace(/\s+/g, '_')}.json`, json, 'application/json');
     }
     addAuditLog('EXPORTACAO', 'export', `Labelme JSON · ${list.length} arquivo(s).`);
@@ -160,18 +151,13 @@ export default function AnalysesExportScreen() {
               </View>
             ),
           },
-          {
-            key: 'k',
-            title: 'Ki-67',
-            width: 95,
-            render: (r) => (
-              <Cell className={`font-sans-black text-[18px] ${r.ki67 === null ? 'text-ink-subtle' : 'text-ink'}`}>
-                {r.ki67 === null ? '—' : formatKi67(r.ki67)}
-              </Cell>
-            ),
-          },
-          { key: 'r', title: 'Reagentes', width: 95, render: (r) => <Cell className="font-sans-semibold text-[14px] text-ink">{r.reagents}</Cell> },
-          { key: 'nr', title: 'Não reagentes', width: 115, render: (r) => <Cell className="font-sans-semibold text-[14px] text-ink">{r.nonReagents}</Cell> },
+          ...shownLabels.map((l) => ({
+            key: `c_${l.key}`,
+            title: l.name,
+            width: 110,
+            render: (r: Row) => <Cell className="font-sans-semibold text-[14px] text-ink">{r.counts[l.key] ?? 0}</Cell>,
+          })),
+          { key: 't', title: 'Total', width: 80, render: (r) => <Cell className="font-sans-black text-[16px] text-ink">{totalOf(r.counts)}</Cell> },
           {
             key: 'st',
             title: 'Status',

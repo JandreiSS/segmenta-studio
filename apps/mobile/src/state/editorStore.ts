@@ -23,6 +23,7 @@ import { isNetworkError } from '@/services/supabase';
 import { useAppStore } from '@/state/appStore';
 import { clearDraft, readDraft, writeDraft } from '@/storage/drafts';
 import type { AnnotationMark, MarkLabel, MarkType, RpcFailure, SaveVersionResult } from '@/types';
+import { DEFAULT_LABELS, type ProjectLabel, sortLabels } from '@/utils/classes';
 
 export type Tool = MarkType | 'select';
 export type SaveStatus = 'saved' | 'saving' | 'unsaved';
@@ -53,6 +54,8 @@ interface EditorState {
   conflict: { serverVersion: number } | null;
   tool: Tool;
   activeLabel: MarkLabel;
+  /** Classes do projeto da análise aberta (R-24); as inativas só desenham marcações antigas. */
+  labels: ProjectLabel[];
   selectedMarkId: string | null;
 
   load: (imageId: string) => Promise<void>;
@@ -75,6 +78,13 @@ interface EditorState {
   restore: (versionNumber: number) => Promise<boolean>;
   resolveConflict: (keep: 'mine' | 'server') => Promise<void>;
 }
+
+/** Classes vindas do banco (open_analysis), na ordem do projeto. */
+const projectLabels = (list: { key: string; name: string; color: string; symbol: ProjectLabel['symbol']; is_active?: boolean }[] | undefined): ProjectLabel[] =>
+  list?.length ? list.map((l, i) => ({ key: l.key, name: l.name, color: l.color, symbol: l.symbol, isActive: l.is_active ?? true, sortOrder: i })) : DEFAULT_LABELS;
+/** Mantém a classe escolhida se ela ainda estiver ativa; senão, a primeira ativa. */
+const firstActive = (labels: ProjectLabel[], current: string) =>
+  labels.some((l) => l.key === current && l.isActive) ? current : (sortLabels(labels).find((l) => l.isActive)?.key ?? current);
 
 let markCounter = 0;
 const newMarkId = () => `mk_${Date.now().toString(36)}_${(markCounter++).toString(36)}`;
@@ -164,6 +174,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     conflict: null,
     tool: 'point',
     activeLabel: 'reagente',
+    labels: DEFAULT_LABELS,
     selectedMarkId: null,
 
     load: async (imageId) => {
@@ -182,6 +193,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           activeVersion: analysis?.currentVersion ?? 0,
           readOnly: analysis?.status === 'finalizada',
           preAnnotation: [],
+          labels: DEFAULT_LABELS,
+          activeLabel: DEFAULT_LABELS[0].key,
           loading: false,
         });
       } else {
@@ -209,6 +222,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
             activeVersion: res.analysis.current_version,
             readOnly: res.analysis.read_only,
             preAnnotation: pre,
+            labels: projectLabels(res.labels),
+            activeLabel: firstActive(projectLabels(res.labels), get().activeLabel),
             loading: false,
           });
         } catch (e) {

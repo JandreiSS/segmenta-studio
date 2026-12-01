@@ -7,50 +7,45 @@ import * as repo from '@/data/repo';
 import { type BlindAnalysis, adoptable, analyzeBlind, blindFromServer, buildComparison } from '@/features/validacao/comparison';
 import { useAppStore } from '@/state/appStore';
 import type { ConsensusResult, ImageItem } from '@/types';
-import { calculateInterObserverMetrics } from '@/utils/ki67';
+import { DEFAULT_LABELS, type ProjectLabel } from '@/utils/classes';
 
 export interface QueueEntry {
   img: ImageItem;
   blindCodes: string[];
   finalized: number;
-  metrics: ReturnType<typeof calculateInterObserverMetrics>;
 }
 
 /**
  * Fila do validador (RF-30). Demo: calcula a partir das análises em memória.
- * Real: a RPC validation_queue já filtra RN-05/RN-08 e traz só os índices finais.
+ * Real: a RPC validation_queue já filtra RN-05/RN-08 e traz quantas análises estão finalizadas.
  */
 export function useValidationQueue(): QueueEntry[] {
   const user = useAppStore((s) => s.currentUser);
   const images = useAppStore((s) => s.images);
   const analyses = useAppStore((s) => s.analyses);
-  const indices = useAppStore((s) => s.validationIndices);
+  const finalizedById = useAppStore((s) => s.validationFinalized);
 
   return useMemo(() => {
     if (!isDemo) {
       return images.map((img) => {
-        const list = indices[img.id] ?? [];
-        return {
-          img,
-          blindCodes: list.map((_, i) => String.fromCharCode(65 + i)),
-          finalized: list.length,
-          metrics: calculateInterObserverMetrics(list),
-        };
+        const finalized = finalizedById[img.id] ?? 0;
+        return { img, blindCodes: Array.from({ length: finalized }, (_, i) => String.fromCharCode(65 + i)), finalized };
       });
     }
     return images
       .filter((img) => !img.assignedEvaluatorIds.includes(user?.id ?? ''))
       .map((img) => ({ img, cmp: buildComparison(img, analyses) }))
       .filter(({ img, cmp }) => img.status === 'validada' || (img.requiredEvaluatorsCount >= 2 && cmp.ready))
-      .map(({ img, cmp }) => ({ img, blindCodes: cmp.blind.map((b) => b.code), finalized: cmp.blind.length, metrics: cmp.metrics }));
-  }, [images, analyses, indices, user]);
+      .map(({ img, cmp }) => ({ img, blindCodes: cmp.blind.map((b) => b.code), finalized: cmp.blind.length }));
+  }, [images, analyses, finalizedById, user]);
 }
 
 export interface ComparisonData {
   image: ImageItem;
   imageVersionId?: string;
   blind: BlindAnalysis[];
-  metrics: ReturnType<typeof calculateInterObserverMetrics>;
+  /** Classes do projeto (R-24): nomes e cores das marcações. */
+  labels: ProjectLabel[];
   spatialAgreementPct: number;
   heat: { x: number; y: number }[];
   result: ConsensusResult | null;
@@ -75,7 +70,7 @@ export function useComparison(imageId: string | undefined) {
     if (isDemo) {
       if (!image) return { data: null, loading: false, denied: true };
       const cmp = buildComparison(image, analyses);
-      return { data: { image, ...cmp, result: image.consensusResult ?? null }, loading: false, denied: false };
+      return { data: { image, ...cmp, labels: DEFAULT_LABELS, result: image.consensusResult ?? null }, loading: false, denied: false };
     }
     if (query.isPending) return { data: null, loading: true, denied: false };
     const res = query.data;
@@ -103,6 +98,7 @@ export function useComparison(imageId: string | undefined) {
         image: serverImage,
         imageVersionId: res.image.image_version_id,
         blind,
+        labels: res.labels.map((l, i) => ({ key: l.key, name: l.name, color: l.color, symbol: l.symbol, isActive: l.is_active ?? true, sortOrder: i })),
         ...analyzeBlind(adoptable(blind)), // R-27: análise excluída pela gestão não entra nas métricas
         result: res.result ? toConsensus(res.result, users) : null,
         ready: true,

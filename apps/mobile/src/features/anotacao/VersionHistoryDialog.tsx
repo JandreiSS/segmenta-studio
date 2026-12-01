@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge, Callout, KeyValue } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import type { AnalysisVersion } from '@/types';
-import { formatKi67 } from '@/utils/ki67';
+import { classRows, DEFAULT_LABELS, type ProjectLabel, totalOf } from '@/utils/classes';
 
 /**
  * Histórico de versões (RF-34) no padrão do Dialog 14:4685 do Figma.
@@ -18,12 +18,15 @@ export function VersionHistoryDialog({
   history,
   canRestore,
   onRestore,
+  labels = DEFAULT_LABELS,
 }: {
   visible: boolean;
   onClose: () => void;
   history: AnalysisVersion[];
   canRestore: boolean;
   onRestore: (versionNumber: number) => Promise<boolean>;
+  /** Classes do projeto (R-24). */
+  labels?: ProjectLabel[];
 }) {
   const [preview, setPreview] = useState<AnalysisVersion | null>(null);
   const [toRestore, setToRestore] = useState<number | null>(null);
@@ -68,18 +71,16 @@ export function VersionHistoryDialog({
                   <Text className="font-sans text-[13px] text-ink-muted">{new Date(v.createdAt).toLocaleString('pt-BR')}</Text>
                 </View>
 
-                <View className="flex-row flex-wrap gap-8">
+                <View className="flex-row flex-wrap gap-x-8 gap-y-2">
+                  {classRows(labels, v.classCounts).map(({ label, count }) => (
+                    <View key={label.key} className="gap-0.5">
+                      <Text numberOfLines={1} className="font-sans text-[12px] text-ink-muted">{label.name}</Text>
+                      <Text className="font-sans-bold text-[15px] text-ink">{count}</Text>
+                    </View>
+                  ))}
                   <View className="gap-0.5">
-                    <Text className="font-sans text-[12px] text-ink-muted">Ki-67</Text>
-                    <Text className="font-sans-black text-[16px] text-ink">{formatKi67(v.ki67Index)}</Text>
-                  </View>
-                  <View className="gap-0.5">
-                    <Text className="font-sans text-[12px] text-ink-muted">Reagentes</Text>
-                    <Text className="font-sans-bold text-[15px] text-ink">{v.reagentsCount}</Text>
-                  </View>
-                  <View className="gap-0.5">
-                    <Text className="font-sans text-[12px] text-ink-muted">Não reagentes</Text>
-                    <Text className="font-sans-bold text-[15px] text-ink">{v.nonReagentsCount}</Text>
+                    <Text className="font-sans text-[12px] text-ink-muted">Total</Text>
+                    <Text className="font-sans-black text-[15px] text-ink">{totalOf(v.classCounts)}</Text>
                   </View>
                 </View>
 
@@ -124,9 +125,9 @@ export function VersionHistoryDialog({
       >
         {preview ? (
           <View className="gap-1">
-            <KeyValue label="Ki-67" value={formatKi67(preview.ki67Index)} bordered />
-            <KeyValue label="Reagentes" value={preview.reagentsCount} bordered />
-            <KeyValue label="Não reagentes" value={preview.nonReagentsCount} bordered />
+            {classRows(labels, preview.classCounts).map(({ label, count }) => (
+              <KeyValue key={label.key} label={label.name} value={count} bordered />
+            ))}
             <KeyValue label="Total de marcações" value={preview.marks.length} bordered />
             <KeyValue label="Dispositivo" value={preview.savedBy} />
             <Text className="mt-3 font-sans text-[13px] text-ink-muted">

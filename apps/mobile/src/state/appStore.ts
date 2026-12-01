@@ -47,7 +47,7 @@ import type {
   User,
   UserRole,
 } from '@/types';
-import { calculateKi67Index, countMarks } from '@/utils/ki67';
+import { countByClass, DEFAULT_LABELS, type ProjectLabel } from '@/utils/classes';
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -126,7 +126,7 @@ interface AppState {
   analyses: EvaluatorAnalysis[];
   auditLogs: AuditLog[];
   imageHashes: Record<string, string>; // sha256 → imageId (detecção de duplicadas)
-  validationIndices: Record<string, number[]>; // imageId → índices finais (fila do validador)
+  validationFinalized: Record<string, number>; // imageId → análises finalizadas (fila do validador)
   imageVersions: Record<string, string>; // imageId → imageVersionId
   loading: boolean;
 
@@ -165,15 +165,13 @@ interface AppState {
   submitConsensus: (data: {
     imageId: string;
     adoptedAnalysisCode: string;
-    /** Letra da análise adotada; ausente = consenso (mediana). */
+    /** Letra da análise adotada; ausente = consenso (marcações em que todas concordam). */
     adoptedBlindCode?: string;
+    /** R-09: marcações do consenso (quando não adota uma análise). */
+    consensusMarks?: AnnotationMark[];
+    /** Contagem por classe do resultado (adotada ou consenso). */
+    classCounts: Record<string, number>;
     justification: string;
-    consensusKi67: number;
-    reagentsCount: number;
-    nonReagentsCount: number;
-    iccScore: number;
-    divergenceDeltaPP: number;
-    spatialAgreementPct: number;
   }) => Promise<Result>;
 
   // Gestor (RF-08 a RF-10, RF-29, RF-40)
@@ -193,6 +191,8 @@ interface AppState {
   updateProject: (projectId: string, patch: repo.ProjectPatch) => Promise<Result>;
   /** R-27: equipe do projeto (gestor). */
   projectMembers: ProjectMember[];
+  /** R-24: classes de cada projeto (gestor e admin). */
+  labelsByProject: Record<string, ProjectLabel[]>;
   addProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result>;
   removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
   /** R-27: decisões da gestão sobre análises de quem saiu (só na demonstração; no modo real ficam no banco). */
@@ -222,14 +222,11 @@ export const useAppStore = create<AppState>()((set, get) => {
   const me = () => get().currentUser;
 
   const versionFrom = (number: number, marks: AnnotationMark[], observation: string): AnalysisVersion => {
-    const counts = countMarks(marks);
     return {
       versionNumber: number,
       createdAt: new Date().toISOString(),
       savedBy: deviceLabel(),
-      reagentsCount: counts.reagents,
-      nonReagentsCount: counts.nonReagents,
-      ki67Index: calculateKi67Index(counts.reagents, counts.nonReagents),
+      classCounts: countByClass(marks),
       marks,
       observation,
     };
@@ -312,7 +309,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     return { ok: true, role };
   };
 
-  const emptyData = { users: [], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationIndices: {}, imageVersions: {}, projectMembers: [] };
+  const emptyData = { users: [], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationFinalized: {}, imageVersions: {}, projectMembers: [], labelsByProject: {} };
 
   /** Modo real: executa a ação no banco, recarrega os dados e traduz erros em { ok: false }. */
   const remote = async <T extends object = object>(fn: () => Promise<T | { ok: false; error?: string } | void>): Promise<Result<T>> => {
@@ -343,9 +340,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     analyses: real ? [] : INITIAL_ANALYSES,
     auditLogs: real ? [] : INITIAL_AUDIT_LOGS,
     projectMembers: real ? [] : demoMembers(),
+    labelsByProject: real ? {} : Object.fromEntries(INITIAL_PROJECTS.map((p) => [p.id, DEFAULT_LABELS])),
     inclusionDecisions: {},
     imageHashes: {},
-    validationIndices: {},
+    validationFinalized: {},
     imageVersions: {},
     loading: false,
     lastAnnotationImageId: null,
@@ -551,10 +549,8 @@ export const useAppStore = create<AppState>()((set, get) => {
           repo.submitValidation({
             imageId: data.imageId,
             adoptedBlindCode: data.adoptedBlindCode,
-            consensusKi67: data.consensusKi67,
+            consensusMarks: data.consensusMarks,
             justification: data.justification,
-            iccScore: data.iccScore,
-            spatialAgreementPct: data.spatialAgreementPct,
           }),
         );
       }
@@ -572,21 +568,16 @@ export const useAppStore = create<AppState>()((set, get) => {
         validatorId: user.id,
         validatorName: user.name,
         adoptedAnalysisCode: data.adoptedAnalysisCode,
-        consensusKi67: data.consensusKi67,
-        reagentsCount: data.reagentsCount,
-        nonReagentsCount: data.nonReagentsCount,
+        classCounts: data.classCounts,
         justification: data.justification.trim(),
         frozenAt: new Date().toISOString(),
         isImmutable: true,
         hashSHA256: demoHash(JSON.stringify(data)),
-        iccScore: data.iccScore,
-        divergenceDeltaPP: data.divergenceDeltaPP,
-        spatialAgreementPct: data.spatialAgreementPct,
       };
       set((s) => ({
         images: s.images.map((img) => (img.id === image.id ? { ...img, status: 'validada', consensusResult: result } : img)),
       }));
-      get().addAuditLog('VALIDACAO_REGISTRADA', 'validation', `${image.code} · Ki-67 ${data.consensusKi67.toFixed(1)}% · ${data.adoptedAnalysisCode}.`, image.id);
+      get().addAuditLog('VALIDACAO_REGISTRADA', 'validation', `${image.code} · ${data.adoptedAnalysisCode}.`, image.id);
       return { ok: true };
     },
 

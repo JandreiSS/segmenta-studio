@@ -12,13 +12,12 @@ import { Grid } from '@/components/ui/Grid';
 import { Screen } from '@/components/ui/Screen';
 import { SlideView } from '@/features/anotacao/SlideView';
 import { useImageUrl } from '@/features/anotacao/useImageUrl';
-import { adoptable, iccLabel } from '@/features/validacao/comparison';
+import { adoptable, consensusMarks } from '@/features/validacao/comparison';
 import { useComparison } from '@/features/validacao/useValidation';
 import { useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
-import { formatKi67 } from '@/utils/ki67';
+import { type ClassCounts, classRows, countByClass, type ProjectLabel, totalOf } from '@/utils/classes';
 
-const DELTA_LIMIT = 5; // p.p. — referência para o checklist
 
 export default function ComparisonScreen() {
   const { imageId } = useLocalSearchParams<{ imageId: string }>();
@@ -56,12 +55,14 @@ export default function ComparisonScreen() {
     return <Redirect href="/validador" />;
   }
 
-  const { blind, metrics, spatialAgreementPct, heat } = cmp;
+  const { blind, labels, spatialAgreementPct, heat } = cmp;
   const image = { ...cmp.image, imageUrl: imageUri };
   const visible = (code: string) => layers[code] !== false;
   const result = cmp.result;
   const chosen = blind.find((b) => b.code === choice);
-  const chosenKi67 = chosen ? (chosen.ki67 ?? 0) : metrics.median;
+  // R-09: sem índice. O consenso são as marcações em que todas as análises que contam concordam.
+  const consensus = consensusMarks(blind);
+  const resultCounts: ClassCounts = chosen ? chosen.classCounts : countByClass(consensus);
   const desktop = width >= 900;
 
   const confirm = async () => {
@@ -71,12 +72,8 @@ export default function ComparisonScreen() {
       adoptedAnalysisCode: chosen ? `Análise ${chosen.code} adotada` : 'Consenso',
       adoptedBlindCode: chosen?.code,
       justification,
-      consensusKi67: chosenKi67,
-      reagentsCount: chosen ? chosen.reagents : Math.round(blind.reduce((s, b) => s + b.reagents, 0) / blind.length),
-      nonReagentsCount: chosen ? chosen.nonReagents : Math.round(blind.reduce((s, b) => s + b.nonReagents, 0) / blind.length),
-      iccScore: metrics.iccEstimate,
-      divergenceDeltaPP: metrics.deltaPP,
-      spatialAgreementPct,
+      consensusMarks: chosen ? undefined : consensus,
+      classCounts: resultCounts,
     });
     setBusy(false);
     setConfirmOpen(false);
@@ -113,22 +110,22 @@ export default function ComparisonScreen() {
       {/* Faixa de concordância (Section - Concordância no Figma) */}
       <View className={`rounded-[14px] border border-line-card bg-white py-6 ${desktop ? 'flex-row items-stretch' : 'gap-5'}`}>
         <ConcordanceCell
-          label="Divergência máxima"
-          value={`Δ ${String(metrics.deltaPP).replace('.', ',')} p.p.`}
-          note={metrics.deltaPP < DELTA_LIMIT ? 'Dentro do limite' : 'Acima do limite'}
+          label="Concordância espacial"
+          value={`${spatialAgreementPct}%`}
+          note="Mesma classe, no mesmo lugar (tolerância de 3,5%)"
           first
           desktop={desktop}
         />
         <ConcordanceCell
-          label="Concordância espacial"
-          value={`${spatialAgreementPct}%`}
-          note="Tolerância de 3,5%"
+          label="Marcações em consenso"
+          value={`${consensus.length}`}
+          note="Em que todas as análises que contam concordam"
           desktop={desktop}
         />
         <ConcordanceCell
-          label="ICC estimado"
-          value={metrics.iccEstimate.toFixed(2).replace('.', ',')}
-          note={iccLabel(metrics.iccEstimate)}
+          label="Divergências"
+          value={`${heat.length}`}
+          note="Pontos sem acordo (veja no mapa)"
           desktop={desktop}
         />
       </View>
@@ -141,6 +138,7 @@ export default function ComparisonScreen() {
             <Card key={an.code} className="flex-col gap-5 p-6 md:flex-row md:items-center">
               <View className="h-[120px] w-full overflow-hidden rounded-[12px] bg-surface-canvas md:w-[160px]">
                 <SlideView
+                  labels={labels}
                   uri={image.imageUrl}
                   imageWidth={image.width}
                   imageHeight={image.height}
@@ -167,12 +165,7 @@ export default function ComparisonScreen() {
                   </Text>
                 </View>
 
-                <View className="flex-row flex-wrap gap-6">
-                  <StatBlock label="Ki-67" value={formatKi67(an.ki67)} highlight />
-                  <StatBlock label="Reagentes" value={an.reagents} />
-                  <StatBlock label="Não reagentes" value={an.nonReagents} />
-                  <StatBlock label="Núcleos marcados" value={an.total} />
-                </View>
+                <ClassCountsRow labels={labels} counts={an.classCounts} />
 
                 {an.observation ? (
                   <Text numberOfLines={2} className="font-sans text-[13px] italic text-ink-muted">
@@ -243,6 +236,7 @@ export default function ComparisonScreen() {
               .map((b) => (
                 <View key={b.code} className="h-[320px] overflow-hidden rounded-[16px] bg-surface-canvas">
                   <SlideView
+                  labels={labels}
                     uri={image.imageUrl}
                     imageWidth={image.width}
                     imageHeight={image.height}
@@ -260,6 +254,7 @@ export default function ComparisonScreen() {
         ) : (
           <View className="relative h-[460px] overflow-hidden rounded-[16px] bg-surface-canvas">
             <SlideView
+                  labels={labels}
               uri={image.imageUrl}
               imageWidth={image.width}
               imageHeight={image.height}
@@ -306,11 +301,10 @@ export default function ComparisonScreen() {
 
             <View className="flex-row flex-wrap gap-8 border-t border-line pt-6">
               <StatBlock label="Decisão" value={result.adoptedAnalysisCode ?? 'Consenso'} />
-              <StatBlock label="Ki-67 validado" value={formatKi67(result.consensusKi67)} highlight />
-              <StatBlock label="ICC / Δ" value={`${String(result.iccScore).replace('.', ',')} / ${String(result.divergenceDeltaPP).replace('.', ',')} p.p.`} />
-              <StatBlock label="Coincidência" value={`${result.spatialAgreementPct}%`} />
+              <StatBlock label="Marcações" value={totalOf(result.classCounts)} highlight />
             </View>
 
+            {Object.keys(result.classCounts).length ? <ClassCountsRow labels={labels} counts={result.classCounts} /> : null}
             {result.justification ? (
               <Text className="font-sans text-[14px] italic text-ink-muted">“{result.justification}”</Text>
             ) : null}
@@ -320,14 +314,11 @@ export default function ComparisonScreen() {
           </Card>
         ) : (
           <Card className="gap-5 p-7">
-            <View className="flex-row flex-wrap items-baseline justify-between gap-2 rounded-[12px] bg-surface-subtle p-4">
-              <View className="gap-0.5">
-                <Text className="font-sans-semibold text-[13px] text-ink-muted">Ki-67 mediano sugerido</Text>
-                <Text className="font-sans text-[13px] text-ink-muted">
-                  Intervalo {formatKi67(metrics.min)} – {formatKi67(metrics.max)} (Δ {metrics.deltaPP} p.p.)
-                </Text>
-              </View>
-              <Text className="font-sans-black text-[28px] text-primary">{formatKi67(metrics.median)}</Text>
+            <View className="gap-2 rounded-[12px] bg-surface-subtle p-4">
+              <Text className="font-sans-semibold text-[13px] text-ink-muted">
+                {chosen ? `Contagem da análise ${chosen.code}` : 'Contagem do consenso (marcações em que todas concordam)'}
+              </Text>
+              <ClassCountsRow labels={labels} counts={resultCounts} />
             </View>
 
             <View className="gap-2">
@@ -335,8 +326,8 @@ export default function ComparisonScreen() {
               <RadioRow
                 selected={choice === 'consenso'}
                 onPress={() => setChoice('consenso')}
-                label="Consenso (mediana das análises)"
-                value={formatKi67(metrics.median)}
+                label="Consenso (marcações em que todas concordam)"
+                value={`${consensus.length} marcações`}
               />
               {adoptable(blind).map((b) => (
                 <RadioRow
@@ -344,7 +335,7 @@ export default function ComparisonScreen() {
                   selected={choice === b.code}
                   onPress={() => setChoice(b.code)}
                   label={`Adotar a análise ${b.code}`}
-                  value={formatKi67(b.ki67)}
+                  value={`${b.total} marcações`}
                 />
               ))}
             </View>
@@ -359,7 +350,7 @@ export default function ComparisonScreen() {
 
             <View className="gap-1.5 rounded-[12px] bg-surface-subtle p-4">
               <CheckRow ok={blind.length >= image.requiredEvaluatorsCount} text={`Meta de ${image.requiredEvaluatorsCount} análises independentes cumprida`} />
-              <CheckRow ok={metrics.deltaPP < DELTA_LIMIT} text={`Divergência entre avaliadores < ${DELTA_LIMIT} p.p.`} />
+              <CheckRow ok={chosen ? true : consensus.length > 0} text="O resultado tem ao menos uma marcação" />
               <CheckRow ok text="Você não anotou esta imagem (RN-08)" />
             </View>
 
@@ -387,7 +378,7 @@ export default function ComparisonScreen() {
         </Text>
         <View className="rounded-[12px] border border-line bg-surface-subtle px-4 py-2">
           <KeyValue label="Decisão" value={chosen ? `Análise ${chosen.code}` : 'Consenso'} bordered />
-          <KeyValue label="Ki-67 validado" value={formatKi67(chosenKi67)} />
+          <KeyValue label="Marcações no resultado" value={totalOf(resultCounts)} />
         </View>
       </Dialog>
     </Screen>
@@ -447,6 +438,18 @@ function CheckRow({ ok, text }: { ok: boolean; text: string }) {
     <View className="flex-row items-center gap-2">
       {ok ? <CheckCircle2 size={15} color="#047857" /> : <AlertTriangle size={15} color="#b45309" />}
       <Text className="font-sans text-[13px] text-ink">{text}</Text>
+    </View>
+  );
+}
+
+/** Contagem por classe (R-09): uma coluna por classe do projeto e o total. */
+function ClassCountsRow({ labels, counts }: { labels: ProjectLabel[]; counts: ClassCounts }) {
+  return (
+    <View className="flex-row flex-wrap gap-6">
+      {classRows(labels, counts).map(({ label, count }) => (
+        <StatBlock key={label.key} label={label.name} value={count} />
+      ))}
+      <StatBlock label="Total" value={totalOf(counts)} highlight />
     </View>
   );
 }

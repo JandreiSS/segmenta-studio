@@ -22,12 +22,12 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { isDemo } from '@/data/mode';
 import { AnnotationCanvas, type CanvasHandle } from '@/features/anotacao/AnnotationCanvas';
-import { QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
+import { LabelSwatch, QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { useAppStore } from '@/state/appStore';
 import { type Tool, useEditorStore } from '@/state/editorStore';
 import { colors } from '@/theme/colors';
-import { calculateKi67Index, countMarks, formatKi67 } from '@/utils/ki67';
+import { classRows, countByClass, labelOf, sortLabels, totalOf } from '@/utils/classes';
 
 // R-28: o rascunho vai ao aparelho na hora (editorStore) e ao servidor no máximo a cada 30 s.
 // Versão (histórico e log) só no "Salvar versão" ou no "Finalizar".
@@ -124,8 +124,9 @@ export default function AnnotationScreen() {
       if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
       const s = useEditorStore.getState();
       const k = e.key.toLowerCase();
-      if (e.key === '1') s.setActiveLabel('reagente');
-      else if (e.key === '2') s.setActiveLabel('nao_reagente');
+      const shortcut = /^[1-9]$/.test(e.key) ? sortLabels(s.labels).filter((l) => l.isActive)[Number(e.key) - 1] : undefined;
+      if (shortcut) s.setActiveLabel(shortcut.key);
+      else if (/^[1-9]$/.test(e.key)) return;
       else if (k === 'v') s.setTool('select');
       else if (k === 'p') s.setTool('point');
       else if (k === 'c') s.setTool('box');
@@ -142,8 +143,12 @@ export default function AnnotationScreen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const counts = useMemo(() => countMarks(editor.marks), [editor.marks]);
-  const ki67 = calculateKi67Index(counts.reagents, counts.nonReagents);
+  const counts = useMemo(() => countByClass(editor.marks), [editor.marks]);
+  const total = totalOf(counts);
+  const activeLabels = sortLabels(editor.labels).filter((l) => l.isActive);
+  const current = labelOf(editor.labels, editor.activeLabel);
+  // Pré-marcação por cor (IHC, RF-17): só nos projetos com a classe "nao_reagente" ativa.
+  const canPreAnnotate = editor.labels.some((l) => l.key === 'nao_reagente' && l.isActive);
 
   if (!allowed || !image) return <Redirect href="/avaliador" />;
   if (analysis?.status === 'finalizada' && !finalizeOpen) return <Redirect href={`/avaliador/finalizada/${image.id}`} />;
@@ -187,11 +192,11 @@ export default function AnnotationScreen() {
 
   const panel = (
     <QuantPanel
+      labels={editor.labels}
       counts={counts}
-      ki67={ki67}
       activeLabel={editor.activeLabel}
       onLabel={editor.setActiveLabel}
-      onPreAnnotate={preAnnotate}
+      onPreAnnotate={canPreAnnotate ? preAnnotate : undefined}
       observation={editor.observation}
       onObservation={editor.setObservation}
       activeVersion={editor.activeVersion}
@@ -203,6 +208,7 @@ export default function AnnotationScreen() {
     <View className="flex-1 flex-row bg-surface-canvas">
       <View className="relative flex-1" onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         <AnnotationCanvas
+          labels={editor.labels}
           ref={canvas}
           uri={editor.imageUrl ?? image.imageUrl}
           imageWidth={image.width}
@@ -259,13 +265,17 @@ export default function AnnotationScreen() {
               {!sideToolbar ? <ToolButton icon={Undo2} label="Desfazer" disabled={!editor.undoStack.length} onPress={editor.undo} /> : null}
             </ScrollView>
             <Pressable
-              onPress={() => editor.setActiveLabel(editor.activeLabel === 'reagente' ? 'nao_reagente' : 'reagente')}
-              accessibilityLabel="Trocar rótulo ativo"
-              className="h-11 flex-row items-center gap-1.5 rounded-[10px] border border-line-input bg-white px-3"
+              onPress={() => {
+                const i = activeLabels.findIndex((l) => l.key === editor.activeLabel);
+                const next = activeLabels[(i + 1) % Math.max(activeLabels.length, 1)];
+                if (next) editor.setActiveLabel(next.key);
+              }}
+              accessibilityLabel={`Classe ativa: ${current.name}. Toque para trocar`}
+              className="h-11 max-w-[160px] flex-row items-center gap-1.5 rounded-[10px] border border-line-input bg-white px-3"
             >
-              <View className={`h-2.5 w-2.5 rounded-full ${editor.activeLabel === 'reagente' ? 'bg-dab' : 'border-2 border-hema'}`} />
-              <Text className="font-sans-bold text-[13px] text-ink">
-                {editor.activeLabel === 'reagente' ? counts.reagents : counts.nonReagents}
+              <LabelSwatch color={current.color} symbol={current.symbol} />
+              <Text numberOfLines={1} className="flex-shrink font-sans-bold text-[13px] text-ink">
+                {compact ? (counts[current.key] ?? 0) : `${current.name} · ${counts[current.key] ?? 0}`}
               </Text>
             </Pressable>
             <Pressable
@@ -274,7 +284,7 @@ export default function AnnotationScreen() {
               className={`h-11 flex-row items-center gap-1.5 rounded-[10px] bg-primary ${compact ? 'px-3' : 'px-4'}`}
             >
               <Text className="font-sans-bold text-[13px] text-white">
-                {compact ? formatKi67(ki67) : `${formatKi67(ki67)} · Painel`}
+                {compact ? `${total}` : `${total} marcações · Painel`}
               </Text>
               <ChevronUp size={14} color={colors.white} />
             </Pressable>
@@ -306,24 +316,21 @@ export default function AnnotationScreen() {
                   }}
                 />
               ) : null}
-              <MenuItem
-                label="Trocar para Reagente"
-                color={colors.dab}
-                icon={CircleDot}
-                onPress={() => {
-                  editor.setMarkLabel(menuMark.id, 'reagente');
-                  setMenu(null);
-                }}
-              />
-              <MenuItem
-                label="Trocar para Não reagente"
-                color={colors.hema}
-                icon={CircleDot}
-                onPress={() => {
-                  editor.setMarkLabel(menuMark.id, 'nao_reagente');
-                  setMenu(null);
-                }}
-              />
+              {activeLabels
+                .filter((l) => l.key !== menuMark.label)
+                .slice(0, 8)
+                .map((l) => (
+                  <MenuItem
+                    key={l.key}
+                    label={`Trocar para ${l.name}`}
+                    color={l.color}
+                    icon={CircleDot}
+                    onPress={() => {
+                      editor.setMarkLabel(menuMark.id, l.key);
+                      setMenu(null);
+                    }}
+                  />
+                ))}
               <View className="my-1 h-px bg-line-soft" />
               <MenuItem
                 label="Excluir marcação"
@@ -393,21 +400,15 @@ export default function AnnotationScreen() {
           Suas marcações serão congeladas e entram na comparação cega. Depois disso, não é possível editar.
         </Text>
         <View className="flex-row flex-wrap gap-6 rounded-[12px] border border-line bg-surface-subtle p-4">
-          <View className="min-w-[80px] gap-1">
-            <Text className="font-sans text-[12px] text-ink-muted">Ki-67</Text>
-            <Text className="font-sans-black text-[20px] text-ink">{formatKi67(ki67)}</Text>
-          </View>
-          <View className="min-w-[80px] gap-1">
-            <Text className="font-sans text-[12px] text-ink-muted">Reagentes</Text>
-            <Text className="font-sans-bold text-[18px] text-ink">{counts.reagents}</Text>
-          </View>
-          <View className="min-w-[80px] gap-1">
-            <Text className="font-sans text-[12px] text-ink-muted">Não reag.</Text>
-            <Text className="font-sans-bold text-[18px] text-ink">{counts.nonReagents}</Text>
-          </View>
+          {classRows(editor.labels, counts).map(({ label, count }) => (
+            <View key={label.key} className="min-w-[80px] gap-1">
+              <Text numberOfLines={1} className="font-sans text-[12px] text-ink-muted">{label.name}</Text>
+              <Text className="font-sans-bold text-[18px] text-ink">{count}</Text>
+            </View>
+          ))}
           <View className="min-w-[80px] gap-1">
             <Text className="font-sans text-[12px] text-ink-muted">Total</Text>
-            <Text className="font-sans-bold text-[18px] text-ink">{counts.total}</Text>
+            <Text className="font-sans-bold text-[18px] text-ink">{total}</Text>
           </View>
         </View>
       </Dialog>
@@ -431,6 +432,7 @@ export default function AnnotationScreen() {
       </Dialog>
 
       <VersionHistoryDialog
+        labels={editor.labels}
         visible={historyOpen}
         onClose={() => {
           setHistoryOpen(false);

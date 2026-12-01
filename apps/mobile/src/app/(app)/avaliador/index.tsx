@@ -11,7 +11,6 @@ import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { useRefreshOnFocus } from '@/features/sessao/useRefreshOnFocus';
 import { useAppStore } from '@/state/appStore';
-import { formatKi67 } from '@/utils/ki67';
 
 const fmtDate = (iso?: string) =>
   iso
@@ -113,9 +112,9 @@ export default function EvaluatorHome() {
                   </View>
 
                   <View>
-                    <KeyValue label="Núcleos anotados" value={analysis ? analysis.marks.length : 0} bordered />
+                    <KeyValue label="Marcações" value={analysis ? analysis.marks.length : 0} bordered />
                     <KeyValue label="Último salvamento" value={fmtDate(analysis?.lastSavedAt)} bordered={finalized} />
-                    {finalized ? <KeyValue label="Índice Ki-67" value={formatKi67(analysis?.history[0]?.ki67Index)} /> : null}
+                    {finalized ? <KeyValue label="Classes marcadas" value={Object.keys(analysis?.history[0]?.classCounts ?? {}).length || '—'} /> : null}
                   </View>
                 </View>
 

@@ -155,7 +155,7 @@ export default function ProjectsScreen() {
           label="Nome do projeto"
           value={name}
           onChangeText={setName}
-          placeholder="Estudo multicêntrico de câncer colorretal Ki-67"
+          placeholder="Ex.: Estudo de marcadores em biópsias de mama"
         />
         <TextField
           label="Descrição e protocolo"

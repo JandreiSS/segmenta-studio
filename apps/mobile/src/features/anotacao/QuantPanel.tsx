@@ -5,17 +5,7 @@ import { TextField } from '@/components/ui/Field';
 import type { SaveStatus } from '@/state/editorStore';
 import { colors } from '@/theme/colors';
 import type { MarkLabel } from '@/types';
-import { formatKi67, getKi67Stratification } from '@/utils/ki67';
-
-/** Faixas de St. Gallen como badges do NativeWind. */
-export function StratBadge({ index }: { index: number | null }) {
-  const s = getKi67Stratification(index);
-  return (
-    <View className="self-start rounded-full bg-surface-alt px-2.5 py-1">
-      <Text className="font-sans-bold text-[11px] text-primary">{s.label}</Text>
-    </View>
-  );
-}
+import { type ClassCounts, classRows, type LabelSymbol, type ProjectLabel, totalOf } from '@/utils/classes';
 
 export function SaveIndicator({ status, version, offline }: { status: SaveStatus; version: number; offline: boolean }) {
   // R-28: com mudança não salva, o trabalho já está no rascunho; falta o "Salvar versão".
@@ -30,12 +20,26 @@ export function SaveIndicator({ status, version, offline }: { status: SaveStatus
   );
 }
 
+/** Amostra da classe: a mesma cor e forma usadas na lâmina (RNF-12). */
+export function LabelSwatch({ color, symbol, size = 10 }: { color: string; symbol: LabelSymbol; size?: number }) {
+  if (symbol === 'anel') return <View style={{ width: size, height: size, borderRadius: size, borderWidth: 2, borderColor: color }} />;
+  if (symbol === 'quadrado') return <View style={{ width: size, height: size, backgroundColor: color }} />;
+  if (symbol === 'losango') return <View style={{ width: size * 0.8, height: size * 0.8, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />;
+  if (symbol === 'triangulo') {
+    return (
+      <View style={{ width: 0, height: 0, borderLeftWidth: size / 2, borderRightWidth: size / 2, borderBottomWidth: size, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: color }} />
+    );
+  }
+  return <View style={{ width: size, height: size, borderRadius: size, backgroundColor: color }} />;
+}
+
 interface QuantPanelProps {
-  counts: { reagents: number; nonReagents: number; total: number };
-  ki67: number | null;
+  labels: ProjectLabel[];
+  counts: ClassCounts;
   activeLabel: MarkLabel;
   onLabel: (label: MarkLabel) => void;
-  onPreAnnotate: () => void;
+  /** Pré-marcação por cor (IHC): só quando o projeto tem a classe "nao_reagente". */
+  onPreAnnotate?: () => void;
   observation: string;
   onObservation: (text: string) => void;
   activeVersion: number;
@@ -43,10 +47,10 @@ interface QuantPanelProps {
   readOnly?: boolean;
 }
 
-/** Painel lateral de anotação Ki-67 no padrão do Aside do Figma (node 14:742). */
+/** Painel lateral de anotação (Aside do Figma, node 14:742): uma linha por classe do projeto (R-24). */
 export function QuantPanel({
+  labels,
   counts,
-  ki67,
   activeLabel,
   onLabel,
   onPreAnnotate,
@@ -56,54 +60,54 @@ export function QuantPanel({
   onHistory,
   readOnly,
 }: QuantPanelProps) {
-  const pct = (n: number) => (counts.total > 0 ? `${((n / counts.total) * 100).toFixed(1).replace('.', ',')}%` : '0%');
+  const total = totalOf(counts);
+  const pct = (n: number) => (total > 0 ? `${((n / total) * 100).toFixed(1).replace('.', ',')}%` : '0%');
+  const rows = classRows(labels, counts);
 
   return (
     <View className="gap-5">
-      <View className="gap-2 rounded-[12px] border border-line bg-surface-subtle p-3.5" accessibilityLiveRegion="polite">
-        <View className="flex-row items-center justify-between gap-2">
-          <Text className="font-sans-semibold text-[12px] text-ink-muted">Índice Ki-67</Text>
-          <StratBadge index={ki67} />
+      <View className="gap-2" accessibilityLiveRegion="polite">
+        <View className="flex-row items-baseline justify-between">
+          <Text className="font-sans-semibold text-[13px] text-ink">Classes</Text>
+          <Text className="font-sans text-[13px] text-ink-muted">{total} marcações</Text>
         </View>
-        <Text accessibilityLabel={`Índice Ki-67 ${formatKi67(ki67)}`} className="font-sans-black text-[28px] leading-[32px] tracking-[-0.56px] text-ink">
-          {formatKi67(ki67)}
-        </Text>
-      </View>
-
-      <View className="gap-2">
-        <Text className="font-sans-semibold text-[13px] text-ink">Rótulo</Text>
         <View className="gap-2">
-          {(['reagente', 'nao_reagente'] as const).map((label) => {
-            const active = activeLabel === label;
-            const isR = label === 'reagente';
-            const value = isR ? counts.reagents : counts.nonReagents;
+          {rows.map(({ label, count }, i) => {
+            const active = activeLabel === label.key;
+            const selectable = label.isActive && !readOnly;
             return (
               <Pressable
-                key={label}
-                onPress={() => onLabel(label)}
+                key={label.key}
+                onPress={() => selectable && onLabel(label.key)}
+                disabled={!selectable}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={isR ? 'Rótulo reagente' : 'Rótulo não reagente'}
-                className={`min-h-[64px] justify-between rounded-[10px] px-3.5 py-3 ${
+                accessibilityState={{ selected: active, disabled: !selectable }}
+                accessibilityLabel={`Classe ${label.name}: ${count} marcações${i < 9 && label.isActive ? `, atalho ${i + 1}` : ''}`}
+                className={`min-h-[56px] justify-between rounded-[10px] px-3.5 py-2.5 ${
                   active ? 'border-2 border-primary bg-primary-subtle' : 'border border-line-input bg-white web:hover:bg-surface-subtle'
-                }`}
+                } ${label.isActive ? '' : 'opacity-60'}`}
               >
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-2">
-                    <View className={`h-2.5 w-2.5 rounded-full ${isR ? 'bg-dab' : 'border-2 border-hema bg-white'}`} />
-                    <Text className="font-sans-semibold text-[13px] text-ink">{isR ? 'Reagente' : 'Não reagente'}</Text>
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-1 flex-row items-center gap-2">
+                    <LabelSwatch color={label.color} symbol={label.symbol} />
+                    <Text numberOfLines={1} className="flex-1 font-sans-semibold text-[13px] text-ink">
+                      {label.name}
+                      {label.isActive ? '' : ' (inativa)'}
+                    </Text>
+                    {i < 9 && label.isActive && !readOnly ? (
+                      <Text className="font-mono text-[11px] text-ink-subtle">{i + 1}</Text>
+                    ) : null}
                   </View>
-                  <Text className="font-sans text-[12px] text-ink-muted">{pct(value)}</Text>
+                  <Text className="font-sans text-[12px] text-ink-muted">{pct(count)}</Text>
                 </View>
-                <Text className="font-sans-black text-[18px] text-ink">{value}</Text>
+                <Text className="font-sans-black text-[18px] text-ink">{count}</Text>
               </Pressable>
             );
           })}
         </View>
-        <Text className="font-sans text-[13px] text-ink-muted">{counts.total} núcleos marcados</Text>
       </View>
 
-      {!readOnly ? (
+      {!readOnly && onPreAnnotate ? (
         <Pressable
           onPress={onPreAnnotate}
           accessibilityRole="button"
@@ -116,14 +120,14 @@ export function QuantPanel({
 
       <View>
         <TextField
-          label="Observação clínica"
+          label="Observação"
           multiline
           maxLength={2000}
           editable={!readOnly}
           value={observation}
           onChangeText={onObservation}
-          placeholder="Hotspot, estroma, qualidade da lâmina ou exclusões"
-          accessibilityLabel="Observação clínica"
+          placeholder="Região analisada, qualidade da lâmina ou exclusões"
+          accessibilityLabel="Observação"
         />
       </View>
 
