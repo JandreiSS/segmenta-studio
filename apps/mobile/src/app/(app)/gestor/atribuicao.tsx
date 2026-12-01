@@ -31,7 +31,7 @@ export default function AssignmentScreen() {
   const batch = batches.find((b) => b.id === batchId) ?? batches[0];
   const image = images.find((i) => i.id === imageId) ?? images[0];
   const limit = target === 'batch' ? (batch?.evaluatorsPerImage ?? 0) : (image?.requiredEvaluatorsCount ?? 0);
-  const targetImages = target === 'batch' ? images.filter((i) => i.batchId === batch?.id && i.status !== 'validada') : image ? [image] : [];
+  const targetImages = target === 'batch' ? images.filter((i) => i.batchId === batch?.id && i.status !== 'validada' && !i.withdrawnAt) : image && !image.withdrawnAt ? [image] : [];
   const team = teamOf(members, project?.id, 'Avaliador');
   // Quem saiu da equipe não ocupa a vaga da análise não finalizada (R-27); o banco confere o resto.
   const alreadyAssigned = Array.from(new Set(targetImages.flatMap((i) => i.assignedEvaluatorIds))).filter((id) => team.includes(id));

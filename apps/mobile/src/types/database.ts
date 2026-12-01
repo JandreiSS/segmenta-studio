@@ -251,6 +251,8 @@ export type RpcName =
   | 'add_project_member'
   | 'remove_project_member'
   | 'team_candidates'
+  | 'update_image_metadata'
+  | 'withdraw_image'
   | 'export_my_data'
   | 'request_reevaluation'
   | 'decide_reevaluation'

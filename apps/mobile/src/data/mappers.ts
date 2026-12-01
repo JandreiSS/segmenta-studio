@@ -111,6 +111,8 @@ export function toImage(i: DbImage, x: ImageExtras): ImageItem {
     requiredEvaluatorsCount: x.batch?.n ?? 1,
     status: toImageStatus(i.status, x.anyStarted),
     consensusResult: x.consensus,
+    withdrawnAt: i.withdrawn_at ?? undefined,
+    withdrawReason: i.withdraw_reason ?? undefined,
   };
 }
 

@@ -191,6 +191,10 @@ interface AppState {
   createUser: (data: { name: string; email: string; institution?: string; roles: UserRole[] }, modo?: 'senha' | 'convite') => Promise<Result<{ tempPassword?: string }>>;
   /** RF-04: o admin gera uma nova senha provisória para outra pessoa. */
   resetUserPassword: (userId: string) => Promise<Result<{ tempPassword: string }>>;
+  /** Gestor: órgão e aumento de uma imagem do lote. */
+  updateImageMetadata: (imageId: string, organ: string, opticalMagnification: string) => Promise<Result>;
+  /** Gestor: retira a imagem do lote (com motivo); análises pendentes são canceladas. */
+  withdrawImage: (imageId: string, reason: string) => Promise<Result<{ cancelled: number }>>;
   /** RF-04: a pessoa troca a senha provisória no primeiro login. */
   changeMyPassword: (current: string, next: string) => Promise<Result<{ role: UserRole }>>;
   toggleUserActive: (userId: string) => Promise<Result>;
@@ -782,6 +786,35 @@ export const useAppStore = create<AppState>()((set, get) => {
       set((s) => ({ users: [...s.users, user] }));
       get().addAuditLog('USUARIO_CRIADO', 'user_management', `${user.name} · papéis: ${roles.join(', ')}. ${modo === 'senha' ? 'Senha provisória gerada.' : 'Convite enviado por e-mail.'}`);
       return { ok: true, tempPassword: modo === 'senha' ? demoTempPassword() : undefined };
+    },
+    updateImageMetadata: async (imageId, organ, opticalMagnification) => {
+      if (real) {
+        return remote(async () => {
+          const res = await repo.updateImageMetadata(imageId, organ, opticalMagnification);
+          return res.ok ? undefined : { ok: false as const, error: res.error === 'WITHDRAWN' ? 'A imagem foi retirada do lote.' : res.error };
+        });
+      }
+      set((s) => ({ images: s.images.map((i) => (i.id === imageId ? { ...i, organ: organ.trim() || 'Não informado', opticalMagnification: opticalMagnification.trim() || '—' } : i)) }));
+      get().addAuditLog('IMAGEM_ATUALIZADA', 'batch', `${organ.trim() || '—'} · ${opticalMagnification.trim() || '—'}`, imageId);
+      return { ok: true };
+    },
+    withdrawImage: async (imageId, reason) => {
+      if (reason.trim().length < 10) return { ok: false, error: 'Retirar exige um motivo (mínimo de 10 caracteres).' };
+      if (real) {
+        return remote<{ cancelled: number }>(async () => {
+          const res = await repo.withdrawImage(imageId, reason.trim());
+          return res.ok ? { cancelled: res.cancelled ?? 0 } : { ok: false as const, error: res.error };
+        });
+      }
+      const started = get().analyses.some((a) => a.imageId === imageId && (a.status !== 'pendente' || a.currentVersion > 0));
+      if (started) return { ok: false, error: 'Um avaliador já começou a analisar esta imagem: ela não pode mais ser retirada.' };
+      const cancelled = get().analyses.filter((a) => a.imageId === imageId).length;
+      set((s) => ({
+        images: s.images.map((i) => (i.id === imageId ? { ...i, withdrawnAt: new Date().toISOString(), withdrawReason: reason.trim() } : i)),
+        analyses: s.analyses.filter((a) => a.imageId !== imageId || a.evaluatorId === me()?.id),
+      }));
+      get().addAuditLog('IMAGEM_RETIRADA', 'batch', reason.trim(), imageId);
+      return { ok: true, cancelled };
     },
     resetUserPassword: async (userId) => {
       if (userId === me()?.id) return { ok: false, error: 'Use a troca de senha da sua própria conta.' };

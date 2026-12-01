@@ -97,6 +97,9 @@ export interface ImageItem {
   requiredEvaluatorsCount: number; // N, default 3
   status: 'pendente' | 'em_andamento' | 'pronta_para_validacao' | 'validada';
   consensusResult?: ConsensusResult;
+  /** Retirada do lote pelo gestor (nada é apagado). */
+  withdrawnAt?: string;
+  withdrawReason?: string;
 }
 
 export interface ConsensusResult {

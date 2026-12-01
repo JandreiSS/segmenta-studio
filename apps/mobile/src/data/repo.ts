@@ -581,6 +581,20 @@ export function lastTwoFinalizations(history: import('@/types').AnalysisVersion[
   return finals.length >= 2 ? [finals[1], finals[0]] : null;
 }
 
+// --- Imagens do lote -----------------------------------------------------------------------
+
+export const updateImageMetadata = (imageId: string, organ: string, opticalMagnification: string) =>
+  rpc<{ ok: boolean; error?: string }>('update_image_metadata', {
+    p_image_id: imageId,
+    p_organ: organ.trim() || null,
+    p_optical_magnification: opticalMagnification.trim() || null,
+    p_device: deviceLabel(),
+  });
+
+/** Retira a imagem com motivo; o banco recusa se alguém já começou a analisar. */
+export const withdrawImage = (imageId: string, reason: string) =>
+  rpc<{ ok: boolean; error?: string; cancelled?: number }>('withdraw_image', { p_image_id: imageId, p_reason: reason, p_device: deviceLabel() });
+
 // --- Cadastro e senha (RF-04) -------------------------------------------------------------
 
 /** Cadastro pelo admin: 'senha' devolve a senha provisória UMA vez; 'convite' manda o link por e-mail. */
