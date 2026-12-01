@@ -27,6 +27,8 @@ export interface DbProfile {
   email: string;
   roles: DbAppRole[];
   is_active: boolean;
+  /** Senha provisória: precisa trocar no primeiro login (só o backend muda). */
+  must_change_password: boolean;
   institution: string | null;
   avatar_url: string | null;
   last_login_at: string | null;

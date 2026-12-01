@@ -361,14 +361,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"created_by": string | null,"deactivated_at": string | null,"deactivated_by": string | null,"email": string,"id": string,"institution": string | null,"is_active": boolean,"last_login_at": string | null,"name": string,"roles": (Database["public"]['Enums']["app_role"])[],"updated_at": string
+                    "avatar_url": string | null,"created_at": string,"created_by": string | null,"deactivated_at": string | null,"deactivated_by": string | null,"email": string,"id": string,"institution": string | null,"is_active": boolean,"last_login_at": string | null,"must_change_password": boolean,"name": string,"roles": (Database["public"]['Enums']["app_role"])[],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email": string,"id": string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"name": string,"roles"?: (Database["public"]['Enums']["app_role"])[],"updated_at"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email": string,"id": string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name": string,"roles"?: (Database["public"]['Enums']["app_role"])[],"updated_at"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email"?: string,"id"?: string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"name"?: string,"roles"?: (Database["public"]['Enums']["app_role"])[],"updated_at"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email"?: string,"id"?: string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name"?: string,"roles"?: (Database["public"]['Enums']["app_role"])[],"updated_at"?: string
                   }
                   Relationships: [
                     {
