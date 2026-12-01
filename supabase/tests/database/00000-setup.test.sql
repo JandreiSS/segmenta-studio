@@ -78,6 +78,13 @@ begin
          case when n = 4 then tests.uid('03') else tests.uid('02') end
   from generate_series(1, 4) n;
 
+  -- R-27: só quem está na equipe do projeto recebe imagens ou valida (RN-12).
+  insert into public.project_members (project_id, profile_id, role, added_by)
+  select tests.uid(p), tests.uid(u), r::public.app_role, case when p = 'a1' then tests.uid('02') else tests.uid('03') end
+  from (values ('a1', '04', 'avaliador'), ('a1', '05', 'avaliador'), ('a1', '06', 'avaliador'), ('a1', '08', 'avaliador'),
+               ('a2', '06', 'avaliador'),
+               ('a1', '07', 'validador'), ('a2', '07', 'validador'), ('a1', '08', 'validador')) t(p, u, r);
+
   -- A ordem define a letra cega (A, B...).
   insert into public.analyses (id, image_id, evaluator_id, blind_code, assigned_by) values
     (tests.uid('e1'), tests.uid('c1'), tests.uid('04'), 'A', tests.uid('02'));
