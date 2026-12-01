@@ -4,7 +4,7 @@
 -- salvam), e a imagem não recebe mais atribuições. Nada é apagado; tudo vai para o log.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 select tests.criar_cenario();
 
 create function pg_temp.ultimo_log() returns jsonb language sql security definer as $$
@@ -45,6 +45,8 @@ select is((select count(*)::int from public.analyses where id = tests.uid('e5') 
 select throws_ok($$select public.assign_evaluators(array[tests.uid('c3')], array[tests.uid('05')], 'teste')$$, '23514', null,
   'imagem retirada não recebe atribuição');
 select is(public.update_image_metadata(tests.uid('c3'), 'Pele', null, 'teste') ->> 'error', 'WITHDRAWN', 'nem é mais editada');
+select is(public.assign_evaluators_to_batch(tests.uid('b1'), array[tests.uid('05')], 'teste') ->> 'ok', 'true',
+  'atribuir o lote inteiro pula a imagem retirada (e não falha por causa dela)');
 
 -- O avaliador não vê, não abre e não salva.
 select tests.como(tests.uid('04'));
