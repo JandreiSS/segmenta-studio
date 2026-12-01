@@ -25,7 +25,8 @@ import { clearDraft, readDraft, writeDraft } from '@/storage/drafts';
 import type { AnnotationMark, MarkLabel, MarkType, RpcFailure, SaveVersionResult } from '@/types';
 import { DEFAULT_LABELS, type ProjectLabel, sortLabels } from '@/utils/classes';
 
-export type Tool = MarkType | 'select';
+/** 'segment': clique segmenta a região (polígono editável), só na web. */
+export type Tool = MarkType | 'select' | 'segment';
 export type SaveStatus = 'saved' | 'saving' | 'unsaved';
 
 const UNDO_LIMIT = 100; // RF-15 pede pelo menos 50

@@ -50,7 +50,7 @@ Cada passo gera um registro no log de auditoria. O gestor define o N de cada lot
 | Login com e-mail e senha (o 2FA por e-mail está desligado a pedido do professor; volta pela opção `require_two_factor`) | Aba Em andamento |
 | Usuários e papéis cadastrados pelo admin; projetos conduzidos por um gestor | Diff entre versões |
 | Upload em lote, com hash SHA-256 de cada original e remoção de metadados | Versionamento das imagens |
-| Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer | Ferramentas de desenho de consenso |
+| Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer; **Segmentar** (web): um clique desenha o polígono do núcleo, com vértices editáveis | Ferramentas de desenho de consenso |
 | Classes por projeto (até 20 ativas), editadas pelo admin e pelo gestor, com histórico destacado | Reabertura de análise finalizada |
 | Pré-marcação por cor (imuno-histoquímica) nos projetos com as classes padrão | Modo offline completo |
 | Comparação das N análises: contagem por classe, concordância espacial e consenso | |

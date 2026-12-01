@@ -12,6 +12,7 @@ import {
   Square,
   Trash2,
   Undo2,
+  Wand,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react-native';
@@ -22,6 +23,9 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { isDemo } from '@/data/mode';
 import { AnnotationCanvas, type CanvasHandle } from '@/features/anotacao/AnnotationCanvas';
+import { canSegment, loadPixels } from '@/features/anotacao/imagePixels';
+import { polygonCenter } from '@/features/anotacao/polygonEdit';
+import { segmentAt, TOLERANCE_LEVELS } from '@/features/anotacao/segmentation';
 import { LabelSwatch, QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { useAppStore } from '@/state/appStore';
@@ -39,6 +43,15 @@ const TOOLS: { tool: Tool; icon: LucideIcon; key: string; label: string }[] = [
   { tool: 'box', icon: Square, key: 'C', label: 'Retângulo' },
   { tool: 'polygon', icon: Hexagon, key: 'G', label: 'Polígono' },
 ];
+// Segmentar: clique na região e o sistema desenha o polígono (só na web: lê os pixels da imagem).
+const SEGMENT_TOOL = { tool: 'segment' as Tool, icon: Wand, key: 'S', label: 'Segmentar' };
+type Tolerance = keyof typeof TOLERANCE_LEVELS;
+const TOLERANCE_LABEL: Record<Tolerance, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta' };
+const SEGMENT_MESSAGE = {
+  grande: 'A região se espalhou demais: clique mais no centro do núcleo ou diminua a tolerância.',
+  pequena: 'A região ficou pequena demais: aumente a tolerância.',
+  fora: 'Clique dentro da imagem.',
+};
 
 function ToolButton({
   icon: Icon,
@@ -84,6 +97,9 @@ export default function AnnotationScreen() {
   const editor = useEditorStore();
   const canvas = useRef<CanvasHandle>(null);
   const [zoom, setZoom] = useState(1);
+  const [tolerance, setTolerance] = useState<Tolerance>('media');
+  const [segmenting, setSegmenting] = useState(false);
+  const tools = canSegment() ? [...TOOLS, SEGMENT_TOOL] : TOOLS;
   const [dark, setDark] = useState(true);
   const [grid, setGrid] = useState(true);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -127,6 +143,7 @@ export default function AnnotationScreen() {
       const shortcut = /^[1-9]$/.test(e.key) ? sortLabels(s.labels).filter((l) => l.isActive)[Number(e.key) - 1] : undefined;
       if (shortcut) s.setActiveLabel(shortcut.key);
       else if (/^[1-9]$/.test(e.key)) return;
+      else if (k === 's' && canSegment()) s.setTool('segment');
       else if (k === 'v') s.setTool('select');
       else if (k === 'p') s.setTool('point');
       else if (k === 'c') s.setTool('box');
@@ -142,6 +159,30 @@ export default function AnnotationScreen() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Segmentar: lê os pixels (cache por imagem), cresce a região do clique e cria o polígono
+  // da classe ativa, já selecionado para ajustar os vértices. As outras marcações separam
+  // núcleos encostados.
+  const segment = async (pct: { x: number; y: number }) => {
+    const uri = useEditorStore.getState().imageUrl ?? image?.imageUrl ?? '';
+    setSegmenting(true);
+    const px = await loadPixels(uri);
+    setSegmenting(false);
+    if (!px) {
+      showToast('Não foi possível ler esta imagem para segmentar.');
+      return;
+    }
+    const s = useEditorStore.getState();
+    const blockers = s.marks.map((m) => ({ x: (m.x / 100) * px.width, y: (m.y / 100) * px.height }));
+    const result = segmentAt(px, (pct.x / 100) * px.width, (pct.y / 100) * px.height, { tolerance: TOLERANCE_LEVELS[tolerance], blockers });
+    if (!result.ok) {
+      showToast(SEGMENT_MESSAGE[result.reason]);
+      return;
+    }
+    s.addMark({ type: 'polygon', label: s.activeLabel, ...polygonCenter(result.polygon), points: result.polygon });
+    const created = useEditorStore.getState().marks.at(-1);
+    if (created) useEditorStore.getState().selectMark(created.id);
+  };
 
   const counts = useMemo(() => countByClass(editor.marks), [editor.marks]);
   const total = totalOf(counts);
@@ -224,7 +265,30 @@ export default function AnnotationScreen() {
           onSelect={editor.selectMark}
           onMarkMenu={(id, x, y) => setMenu({ id, x, y })}
           onZoomChange={setZoom}
+          onSegment={segment}
         />
+
+        {/* Segmentar: tolerância e aviso enquanto lê a imagem */}
+        {editor.tool === 'segment' && !editor.readOnly ? (
+          <View className="absolute left-0 right-0 top-14 z-30 items-center" pointerEvents="box-none">
+            <View className="flex-row items-center gap-2 rounded-full border border-line bg-white/95 px-3 py-1.5 shadow-md">
+              <Text className="font-sans-semibold text-[12px] text-ink">{segmenting ? 'Segmentando…' : 'Clique num núcleo · tolerância'}</Text>
+              {(Object.keys(TOLERANCE_LEVELS) as Tolerance[]).map((t) => (
+                <Pressable
+                  key={t}
+                  onPress={() => setTolerance(t)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: tolerance === t }}
+                  className={`min-h-7 justify-center rounded-full px-2.5 ${tolerance === t ? 'bg-primary' : 'web:hover:bg-surface-alt'}`}
+                >
+                  <Text className={`text-[12px] ${tolerance === t ? 'font-sans-bold text-white' : 'font-sans-semibold text-ink-muted'}`}>
+                    {TOLERANCE_LABEL[t]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
 
         {/* Pílula flutuante da amostra e modo cego (Overlay 14:740 no Figma) */}
         <View className="absolute left-6 top-5 z-30 flex-row items-center gap-2 rounded-full bg-black/55 px-3.5 py-1.5">
@@ -239,7 +303,7 @@ export default function AnnotationScreen() {
         {/* Barra de ferramentas flutuante à esquerda (Toolbar 14:698 no Figma) */}
         {sideToolbar ? (
           <View className="absolute left-6 top-16 z-30 gap-1 rounded-[14px] border border-line bg-white p-2 shadow-lg">
-            {TOOLS.map((t) => (
+            {tools.map((t) => (
               <ToolButton key={t.tool} icon={t.icon} label={t.label} active={editor.tool === t.tool} onPress={() => editor.setTool(t.tool)} />
             ))}
             <View className="mx-2 my-1 h-px bg-line" />
@@ -259,7 +323,7 @@ export default function AnnotationScreen() {
         {!sidePanel ? (
           <View className="absolute bottom-3 left-3 right-3 z-30 flex-row items-center justify-between gap-2 rounded-[14px] border border-line bg-white/95 p-2 shadow-lg">
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-shrink" contentContainerClassName="items-center gap-1">
-              {(sideToolbar ? [] : TOOLS).map((t) => (
+              {(sideToolbar ? [] : tools).map((t) => (
                 <ToolButton key={t.tool} icon={t.icon} label={t.label} active={editor.tool === t.tool} onPress={() => editor.setTool(t.tool)} />
               ))}
               {!sideToolbar ? <ToolButton icon={Undo2} label="Desfazer" disabled={!editor.undoStack.length} onPress={editor.undo} /> : null}

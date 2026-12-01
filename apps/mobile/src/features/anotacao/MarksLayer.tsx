@@ -13,6 +13,7 @@ import Svg, { Circle, G, Line, Polygon, Polyline, Rect, Text as SvgText } from '
 
 import { type Frame, imageRect, toScreen, type Viewport } from '@/features/anotacao/geometry';
 import type { AnnotationMark } from '@/types';
+import { midpoints } from '@/features/anotacao/polygonEdit';
 import { DEFAULT_LABELS, type LabelSymbol, labelOf, type ProjectLabel } from '@/utils/classes';
 
 
@@ -34,9 +35,11 @@ interface MarksLayerProps {
   pointRadius?: number;
   /** Classes do projeto (nome, cor e símbolo). */
   labels?: ProjectLabel[];
+  /** Mostra as alças de vértice do polígono selecionado (edição manual). */
+  showHandles?: boolean;
 }
 
-function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS }: MarksLayerProps) {
+function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS, showHandles }: MarksLayerProps) {
   const rect = imageRect(frame, viewport);
   const r = pointRadius;
   const gridLines: React.ReactNode[] = [];
@@ -83,6 +86,18 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
           return (
             <G key={m.id}>
               <Polygon points={pts} fill={color} fillOpacity={0.2} stroke={selected ? '#fbbf24' : stroke} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray={dashed ? '4 3' : undefined} />
+              {selected && showHandles ? (
+                <>
+                  {midpoints(m.points).map((q, i) => {
+                    const s = toScreen(frame, viewport, q.x, q.y);
+                    return <Circle key={`m${i}`} cx={s.x} cy={s.y} r={3.5} fill="#fbbf24" fillOpacity={0.55} stroke="#fff" strokeWidth={1} />;
+                  })}
+                  {m.points.map((q, i) => {
+                    const s = toScreen(frame, viewport, q.x, q.y);
+                    return <Rect key={`v${i}`} x={s.x - 4.5} y={s.y - 4.5} width={9} height={9} fill="#fff" stroke="#b45309" strokeWidth={1.5} />;
+                  })}
+                </>
+              ) : null}
             </G>
           );
         }
