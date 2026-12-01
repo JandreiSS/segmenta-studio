@@ -154,7 +154,7 @@ Não estavam numerados no levantamento, mas decorrem dele.
 | ID | Requisito | Origem | Fase | Critério de aceitação |
 | --- | --- | --- | --- | --- |
 | RF-41 | Configurar labels: nome, cor, símbolo e papel no índice (positivo, negativo ou fora da contagem) | Tabela de papéis ("configurar labels") e [Q4](#11-perguntas-em-aberto) | F2 | O gestor cria e edita as labels do projeto. Uma label já usada só pode ser desativada, e o índice passa a considerar o papel de cada label. |
-| RF-42 | Reabrir análise finalizada | Regra de negócio RN-04 (*a confirmar*) | F2 | Só o gestor do projeto reabre, com justificativa obrigatória. A reabertura cria uma versão do tipo `REABERTURA`, volta o status para `EM_ANDAMENTO` e gera log. |
+| RF-42 | Reabrir análise finalizada (R-30) | Regra de negócio RN-04 | MVP | O avaliador pede a reavaliação com motivo; só o gestor do projeto aprova ou recusa (recusar exige justificativa). Aprovar cria uma versão do tipo reabertura, volta a análise para em andamento e tira a imagem da validação até a nova finalização; a versão finalizada original fica intacta e o gestor compara as duas finalizações. Imagem com resultado validado não reabre. Pedido, decisão e nova finalização entram no log. |
 
 ## 6. Cenários críticos
 

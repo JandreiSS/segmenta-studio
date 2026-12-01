@@ -39,6 +39,7 @@ import type {
   OpenAnalysisResult,
   Project,
   ProjectMember,
+  ReevaluationInfo,
   RpcFailure,
   SaveVersionResult,
   User,
@@ -132,7 +133,7 @@ async function loadEvaluator(me: User): Promise<RoleData> {
         anyStarted: (mine?.current_version ?? 0) > 0,
       });
     }),
-    analyses: own.map((r) => toAnalysis(r)),
+    analyses: withReevaluations(own.map((r) => toAnalysis(r)), await loadReevaluations(own.map((r) => r.analysis_id))),
     auditLogs: [],
     validationFinalized: {},
     imageVersions: Object.fromEntries(Object.values(latest).map((v) => [v.image_id, v.id])),
@@ -243,7 +244,7 @@ async function loadManager(me: User): Promise<RoleData> {
       return toBatch(b, users, imgs.length, imgs.filter((i) => i.status === 'validada').length);
     }),
     images: mappedImages,
-    analyses: analysisRows.map((r) => toAnalysis(r)),
+    analyses: withReevaluations(analysisRows.map((r) => toAnalysis(r)), await loadReevaluations(analysisRows.map((r) => r.analysis_id))),
     auditLogs: logs.map(toAuditLog),
     validationFinalized: {},
     imageVersions: Object.fromEntries(Object.values(latest).map((v) => [v.image_id, v.id])),
@@ -539,6 +540,46 @@ export const setAnalysisInclusion = (analysisId: string, include: boolean, justi
   rpc<{ ok: boolean; error?: string }>('set_analysis_inclusion', {
     p_analysis_id: analysisId, p_include: include, p_justification: justification, p_device: deviceLabel(),
   });
+
+// --- Reavaliação (R-30) -----------------------------------------------------------------
+
+interface DbReevaluation {
+  id: string;
+  analysis_id: string;
+  status: ReevaluationInfo['status'];
+  reason: string;
+  requested_at: string;
+  decision_note: string | null;
+}
+
+/** Pedidos mais recentes por análise (o RLS mostra os próprios ao avaliador e os do projeto ao gestor). */
+export async function loadReevaluations(analysisIds: string[]): Promise<Record<string, ReevaluationInfo>> {
+  if (!analysisIds.length) return {};
+  const list = await rows<DbReevaluation>(
+    supabase.from('reevaluation_requests').select('id, analysis_id, status, reason, requested_at, decision_note')
+      .in('analysis_id', analysisIds).order('requested_at', { ascending: false }),
+  ).catch(() => [] as DbReevaluation[]);
+  const latest: Record<string, ReevaluationInfo> = {};
+  for (const r of list) {
+    latest[r.analysis_id] ??= { id: r.id, status: r.status, reason: r.reason, requestedAt: r.requested_at, decisionNote: r.decision_note ?? undefined };
+  }
+  return latest;
+}
+
+const withReevaluations = (analyses: EvaluatorAnalysis[], latest: Record<string, ReevaluationInfo>) =>
+  analyses.map((a) => (latest[a.id] ? { ...a, reevaluation: latest[a.id] } : a));
+
+export const requestReevaluation = (analysisId: string, reason: string) =>
+  rpc<{ ok: boolean; error?: string }>('request_reevaluation', { p_analysis_id: analysisId, p_reason: reason, p_device: deviceLabel() });
+
+export const decideReevaluation = (requestId: string, approve: boolean, note: string | null) =>
+  rpc<{ ok: boolean; error?: string }>('decide_reevaluation', { p_request_id: requestId, p_approve: approve, p_note: note, p_device: deviceLabel() });
+
+/** As duas finalizações mais recentes, em ordem: a de antes e a de depois da reavaliação. */
+export function lastTwoFinalizations(history: import('@/types').AnalysisVersion[]) {
+  const finals = history.filter((v) => v.kind === 'finalizacao').sort((a, b) => b.versionNumber - a.versionNumber);
+  return finals.length >= 2 ? [finals[1], finals[0]] : null;
+}
 
 export interface ProjectPatch {
   name?: string;

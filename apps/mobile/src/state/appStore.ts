@@ -36,6 +36,7 @@ import { ImageFormatError, sanitizeImage } from '@/utils/imageMetadata';
 import { env } from '@/config/env';
 import type {
   ProjectMember,
+  ReevaluationInfo,
   AnalysisVersion,
   AnnotationMark,
   AuditLog,
@@ -195,6 +196,10 @@ interface AppState {
   labelsByProject: Record<string, ProjectLabel[]>;
   createLabel: (projectId: string, data: { name: string; color: string; symbol: ProjectLabel['symbol'] }) => Promise<Result>;
   updateLabel: (projectId: string, key: string, patch: repo.LabelPatch) => Promise<Result>;
+  /** R-30: o avaliador pede a reavaliação de uma análise finalizada. */
+  requestReevaluation: (analysisId: string, reason: string) => Promise<Result>;
+  /** R-30: o gestor aprova ou recusa (recusar exige justificativa). */
+  decideReevaluation: (analysisId: string, approve: boolean, note: string) => Promise<Result>;
   addProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result>;
   removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
   /** R-27: decisões da gestão sobre análises de quem saiu (só na demonstração; no modo real ficam no banco). */
@@ -894,6 +899,41 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (old.isActive !== updated.isActive) {
         get().addAuditLog(updated.isActive ? 'CLASSE_REATIVADA' : 'CLASSE_DESATIVADA', 'batch', `Classe ${key} · ${updated.name}`, undefined, undefined, { projectId, highlight: true });
       }
+      return { ok: true };
+    },
+    requestReevaluation: async (analysisId, reason) => {
+      if (reason.trim().length < 10) return { ok: false, error: 'O pedido exige um motivo (mínimo de 10 caracteres).' };
+      if (real) return remote(() => repo.requestReevaluation(analysisId, reason.trim()));
+      const analysis = get().analyses.find((a) => a.id === analysisId);
+      if (!analysis || analysis.status !== 'finalizada') return { ok: false, error: 'Só análise finalizada pode ser reavaliada.' };
+      if (analysis.reevaluation?.status === 'pendente') return { ok: false, error: 'Já existe um pedido de reavaliação pendente.' };
+      const image = get().images.find((i) => i.id === analysis.imageId);
+      if (image?.status === 'validada') return { ok: false, error: 'A imagem já tem resultado validado: a análise não reabre.' };
+      const reevaluation: ReevaluationInfo = { id: newId('reav'), status: 'pendente', reason: reason.trim(), requestedAt: new Date().toISOString() };
+      set((s) => ({ analyses: s.analyses.map((a) => (a.id === analysisId ? { ...a, reevaluation } : a)) }));
+      get().addAuditLog('REAVALIACAO_PEDIDA', 'annotation', reason.trim(), analysis.imageId);
+      return { ok: true };
+    },
+    decideReevaluation: async (analysisId, approve, note) => {
+      const analysis = get().analyses.find((a) => a.id === analysisId);
+      const request = analysis?.reevaluation;
+      if (!analysis || !request || request.status !== 'pendente') return { ok: false, error: 'Pedido não encontrado ou já decidido.' };
+      if (!approve && note.trim().length < 10) return { ok: false, error: 'Recusar exige justificativa (mínimo de 10 caracteres).' };
+      if (real) return remote(() => repo.decideReevaluation(request.id, approve, note.trim() || null));
+      if (!approve) {
+        set((s) => ({ analyses: s.analyses.map((a) => (a.id === analysisId ? { ...a, reevaluation: { ...request, status: 'recusado', decisionNote: note.trim() } } : a)) }));
+        get().addAuditLog('REAVALIACAO_RECUSADA', 'annotation', note.trim(), analysis.imageId);
+        return { ok: true };
+      }
+      const final = analysis.history[0];
+      const reopened: AnalysisVersion = { ...(final ?? versionFrom(analysis.currentVersion, analysis.marks, analysis.observation)), versionNumber: analysis.currentVersion + 1, kind: 'reabertura', createdAt: new Date().toISOString() };
+      set((s) => ({
+        analyses: s.analyses.map((a) => (a.id === analysisId
+          ? { ...a, status: 'em_andamento', finalizedAt: undefined, currentVersion: reopened.versionNumber, history: [reopened, ...a.history], reevaluated: true, reevaluation: { ...request, status: 'aprovado' } }
+          : a)),
+        images: s.images.map((i) => (i.id === analysis.imageId && i.status === 'pronta_para_validacao' ? { ...i, status: 'em_andamento' as const } : i)),
+      }));
+      get().addAuditLog('REAVALIACAO_APROVADA', 'annotation', `v${reopened.versionNumber} (reabertura)`, analysis.imageId);
       return { ok: true };
     },
     updateProject: async (projectId, patch) => {

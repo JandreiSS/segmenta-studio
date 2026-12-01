@@ -1,14 +1,18 @@
-import { Search } from 'lucide-react-native';
+import { RotateCcw, Search } from 'lucide-react-native';
 import { useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { PageHeader, StatusDot } from '@/components/ui/Card';
+import { Callout, Card, PageHeader, StatusDot } from '@/components/ui/Card';
+import { Dialog } from '@/components/ui/Dialog';
 import { Cell, DataTable, PaginationBar } from '@/components/ui/DataTable';
 import { TextField } from '@/components/ui/Field';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
+import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
+import { isDemo } from '@/data/mode';
+import * as repo from '@/data/repo';
 import { saveTextFile } from '@/services/download';
 import { useAppStore } from '@/state/appStore';
 import type { EvaluatorAnalysis, ImageItem } from '@/types';
@@ -32,6 +36,11 @@ export default function AnalysesExportScreen() {
   const [batchId, setBatchId] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  // R-30: pedidos de reavaliação e comparação das finalizações.
+  const decide = useAppStore((s) => s.decideReevaluation);
+  const [deciding, setDeciding] = useState<{ row: Row; approve: boolean } | null>(null);
+  const [note, setNote] = useState('');
+  const [comparing, setComparing] = useState<Row | null>(null);
 
   const term = search.trim().toLowerCase();
   const rows: Row[] = analyses
@@ -65,6 +74,31 @@ export default function AnalysesExportScreen() {
     await saveTextFile(`segmenta_${stamp}.csv`, `\uFEFF${csv}`, 'text/csv');
     addAuditLog('EXPORTACAO', 'export', `CSV · ${batchName} · ${rows.length} análises.`);
     showToast(`Exportação CSV concluída: ${rows.length} análise(s).`);
+  };
+
+  const pending = rows.filter((r) => r.analysis.reevaluation?.status === 'pendente');
+
+  const confirmDecision = async () => {
+    if (!deciding) return;
+    const result = await decide(deciding.row.analysis.id, deciding.approve, note);
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    showToast(deciding.approve ? 'Reavaliação aprovada: a análise voltou para o avaliador.' : 'Pedido recusado.');
+    setDeciding(null);
+    setNote('');
+  };
+
+  // No modo real, o histórico da análise é carregado ao abrir a comparação.
+  const openCompare = async (r: Row) => {
+    if (!isDemo && !r.analysis.history.length) {
+      const history = await repo.loadHistory(r.analysis.id).catch(() => []);
+      useAppStore.setState((s) => ({ analyses: s.analyses.map((a) => (a.id === r.analysis.id ? { ...a, history } : a)) }));
+      setComparing({ ...r, analysis: { ...r.analysis, history } });
+      return;
+    }
+    setComparing(r);
   };
 
   const exportLabelme = async (list: Row[]) => {
@@ -122,6 +156,29 @@ export default function AnalysesExportScreen() {
         </View>
       </View>
 
+      {pending.length ? (
+        <Card className="mb-6 gap-3 p-7">
+          <View className="flex-row items-center gap-2">
+            <RotateCcw size={18} color="#b45309" />
+            <Text className="font-sans-black text-[18px] text-ink">Pedidos de reavaliação ({pending.length})</Text>
+          </View>
+          {pending.map((r) => (
+            <View key={r.analysis.id} className="flex-row flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-3">
+              <View className="min-w-[240px] flex-1 gap-0.5">
+                <Text className="font-sans-semibold text-[14px] text-ink">
+                  {r.image.code} · {r.analysis.evaluatorCode}
+                </Text>
+                <Text className="font-sans text-[13px] text-ink-muted">“{r.analysis.reevaluation?.reason}”</Text>
+              </View>
+              <View className="flex-row gap-2">
+                <Button label="Recusar" variant="neutral" size="sm" onPress={() => setDeciding({ row: r, approve: false })} />
+                <Button label="Aprovar" size="sm" onPress={() => setDeciding({ row: r, approve: true })} />
+              </View>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
       <DataTable<Row>
         rows={pagedRows}
         keyOf={(r) => r.analysis.id}
@@ -163,10 +220,17 @@ export default function AnalysesExportScreen() {
             title: 'Status',
             width: 130,
             render: (r) => (
-              <StatusDot
-                label={r.analysis.status === 'finalizada' ? 'Finalizada' : 'Em andamento'}
-                active={r.analysis.status === 'finalizada'}
-              />
+              <View className="gap-1">
+                <StatusDot
+                  label={r.analysis.status === 'finalizada' ? 'Finalizada' : 'Em andamento'}
+                  active={r.analysis.status === 'finalizada'}
+                />
+                {r.analysis.reevaluated ? (
+                  <Pressable onPress={() => openCompare(r)} accessibilityRole="button" hitSlop={6}>
+                    <Text className="font-sans-bold text-[12px] text-primary">Reavaliada · comparar finalizações</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ),
           },
           {
@@ -206,6 +270,50 @@ export default function AnalysesExportScreen() {
       />
 
       <PaginationBar page={current} pages={pages} onPageChange={setPage} />
+
+      <Dialog
+        visible={!!deciding}
+        onClose={() => setDeciding(null)}
+        title={deciding?.approve ? 'Aprovar a reavaliação' : 'Recusar a reavaliação'}
+        subtitle={deciding ? `${deciding.row.image.code} · ${deciding.row.analysis.evaluatorCode}` : undefined}
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setDeciding(null)} />
+            <Button
+              label={deciding?.approve ? 'Aprovar' : 'Recusar'}
+              onPress={confirmDecision}
+              disabled={!deciding?.approve && note.trim().length < 10}
+            />
+          </>
+        }
+      >
+        <Text className="font-sans text-[14px] italic text-ink-muted">“{deciding?.row.analysis.reevaluation?.reason}”</Text>
+        <TextField
+          label={deciding?.approve ? 'Observação' : 'Justificativa'}
+          optional={deciding?.approve ? 'opcional' : undefined}
+          value={note}
+          onChangeText={setNote}
+          multiline
+        />
+        <Callout tone="info" icon={RotateCcw}>
+          {deciding?.approve
+            ? 'A versão finalizada fica guardada como está. A análise volta para o avaliador a partir de uma versão de reabertura, e a imagem sai da validação até ele finalizar de novo.'
+            : 'A análise continua finalizada. O avaliador vê a sua justificativa.'}
+        </Callout>
+      </Dialog>
+
+      {comparing ? (
+        <VersionHistoryDialog
+          visible
+          onClose={() => setComparing(null)}
+          history={comparing.analysis.history}
+          canRestore={false}
+          onRestore={async () => false}
+          labels={labels}
+          image={{ uri: comparing.image.imageUrl, width: comparing.image.width, height: comparing.image.height }}
+          compareFinalizations
+        />
+      ) : null}
     </Screen>
   );
 }

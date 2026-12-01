@@ -45,6 +45,8 @@ export interface AnalysisVersion {
   savedBy: string; // Evaluator pseudonym or blind ID
   /** Contagem de cada classe (R-09): { chave_da_classe: quantidade }. */
   classCounts: Record<string, number>;
+  /** Tipo da versão: salva, finalização, reabertura (R-30) ou restauração. */
+  kind?: 'autosave' | 'manual' | 'finalizacao' | 'restauracao' | 'reabertura';
   marks: AnnotationMark[];
   observation: string;
 }
@@ -64,6 +66,18 @@ export interface EvaluatorAnalysis {
   observation: string;
   history: AnalysisVersion[];
   hashSHA256: string;
+  /** R-30: já foi reavaliada (pedido aprovado). */
+  reevaluated?: boolean;
+  /** R-30: o pedido de reavaliação mais recente. */
+  reevaluation?: ReevaluationInfo;
+}
+
+export interface ReevaluationInfo {
+  id: string;
+  status: 'pendente' | 'aprovado' | 'recusado';
+  reason: string;
+  requestedAt: string;
+  decisionNote?: string;
 }
 
 export interface ImageItem {

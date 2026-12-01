@@ -1,9 +1,12 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { RotateCcw } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { Badge, KeyValue } from '@/components/ui/Card';
+import { Badge, Callout, KeyValue } from '@/components/ui/Card';
+import { Dialog } from '@/components/ui/Dialog';
+import { TextField } from '@/components/ui/Field';
 import { isDemo } from '@/data/mode';
 import * as repo from '@/data/repo';
 import { SlideView } from '@/features/anotacao/SlideView';
@@ -20,6 +23,10 @@ export default function FinalizedReadOnlyView() {
   const image = useAppStore((s) => s.images.find((i) => i.id === imageId));
   const analysis = useAppStore((s) => s.analyses.find((a) => a.imageId === imageId && a.evaluatorId === s.currentUser?.id));
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const requestReevaluation = useAppStore((s) => s.requestReevaluation);
+  const showToast = useAppStore((s) => s.showToast);
   // Classes do projeto: as do editor, se esta imagem acabou de ser aberta nele (R-24).
   const projectLabels = useAppStore((s) => labelsOfImage(s, imageId));
   const labels = useEditorStore((s) => (s.imageId === imageId ? s.labels : projectLabels));
@@ -52,7 +59,7 @@ export default function FinalizedReadOnlyView() {
     <View className="gap-5">
       <View className="flex-row items-center justify-between">
         <Text className="font-sans-black text-[20px] text-ink">{image.code}</Text>
-        <Badge label="Finalizada" tone="primary" dot="solid" />
+        <Badge label={analysis.reevaluated ? 'Finalizada · reavaliada' : 'Finalizada'} tone="primary" dot="solid" />
       </View>
 
       <Text className="font-sans text-[13px] text-ink-muted">
@@ -69,6 +76,20 @@ export default function FinalizedReadOnlyView() {
           <KeyValue key={label.key} label={label.name} value={count} bordered />
         ))}
       </View>
+
+      {/* R-30: o avaliador não reabre sozinho; pede ao gestor do projeto */}
+      {analysis.reevaluation?.status === 'pendente' ? (
+        <Callout tone="info" icon={RotateCcw} title="Reavaliação pedida">
+          Aguardando a decisão do gestor: “{analysis.reevaluation.reason}”
+        </Callout>
+      ) : analysis.reevaluation?.status === 'recusado' ? (
+        <Callout tone="warning" icon={RotateCcw} title="Pedido de reavaliação recusado">
+          {analysis.reevaluation.decisionNote ?? 'O gestor manteve a análise finalizada.'}
+        </Callout>
+      ) : null}
+      {image.status !== 'validada' && analysis.reevaluation?.status !== 'pendente' ? (
+        <Button label="Pedir reavaliação" variant="outline" icon={RotateCcw} onPress={() => setAskOpen(true)} />
+      ) : null}
 
       <View className="gap-1.5">
         <Text className="font-sans-semibold text-[13px] text-ink">Observação clínica</Text>
@@ -124,6 +145,34 @@ export default function FinalizedReadOnlyView() {
           {info}
         </ScrollView>
       )}
+
+      <Dialog
+        visible={askOpen}
+        onClose={() => setAskOpen(false)}
+        title="Pedir reavaliação"
+        subtitle="O gestor do projeto decide. A versão finalizada fica guardada."
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setAskOpen(false)} />
+            <Button
+              label="Enviar pedido"
+              disabled={reason.trim().length < 10}
+              onPress={async () => {
+                const result = await requestReevaluation(analysis.id, reason);
+                if (!result.ok) {
+                  showToast(result.error);
+                  return;
+                }
+                showToast('Pedido enviado ao gestor do projeto.');
+                setAskOpen(false);
+                setReason('');
+              }}
+            />
+          </>
+        }
+      >
+        <TextField label="Motivo" value={reason} onChangeText={setReason} multiline placeholder="O que precisa ser revisto nesta análise" />
+      </Dialog>
 
       <VersionHistoryDialog
         visible={historyOpen}

@@ -131,6 +131,8 @@ export interface ProjectAnalysisRow {
   observation: string | null;
   class_counts: Record<string, number> | null;
   content_sha256: string | null;
+  /** R-30 */
+  reevaluated?: boolean | null;
 }
 
 export function toAnalysis(r: ProjectAnalysisRow, history: AnalysisVersion[] = []): EvaluatorAnalysis {
@@ -147,6 +149,7 @@ export function toAnalysis(r: ProjectAnalysisRow, history: AnalysisVersion[] = [
     observation: r.observation ?? '',
     history,
     hashSHA256: r.content_sha256 ?? '—',
+    reevaluated: !!r.reevaluated,
   };
 }
 
@@ -156,6 +159,7 @@ export function toVersion(v: DbAnalysisVersion): AnalysisVersion {
     createdAt: v.created_at,
     savedBy: v.device,
     classCounts: v.class_counts ?? {},
+    kind: v.kind,
     marks: v.marks as unknown as AnnotationMark[],
     observation: v.observation,
   };

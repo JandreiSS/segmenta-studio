@@ -12,6 +12,9 @@ import type { AnalysisVersion } from '@/types';
 import { classRows, DEFAULT_LABELS, labelOf, type ProjectLabel, totalOf } from '@/utils/classes';
 
 const DIFF_COLORS = { added: '#16a34a', removed: '#dc2626', relabeled: '#d97706' };
+const KIND_LABEL: Record<NonNullable<AnalysisVersion['kind']>, string> = {
+  autosave: 'Salva', manual: 'Salva', finalizacao: 'Finalização', restauracao: 'Restauração', reabertura: 'Reabertura',
+};
 
 /**
  * Histórico de versões (RF-34) no padrão do Dialog 14:4685 do Figma.
@@ -25,6 +28,7 @@ export function VersionHistoryDialog({
   onRestore,
   labels = DEFAULT_LABELS,
   image,
+  compareFinalizations,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -35,10 +39,17 @@ export function VersionHistoryDialog({
   labels?: ProjectLabel[];
   /** Lâmina para desenhar a versão (R-29). */
   image?: { uri: string; width: number; height: number };
+  /** R-30: abre já comparando a finalização de antes com a de depois da reavaliação. */
+  compareFinalizations?: boolean;
 }) {
   const [preview, setPreview] = useState<AnalysisVersion | null>(null);
   // R-29: comparar a versão `newer` com uma anterior (por padrão, a imediatamente anterior).
-  const [compare, setCompare] = useState<{ newer: AnalysisVersion; olderNumber: number } | null>(null);
+  // R-30: com compareFinalizations, já abre na finalização de antes x a de depois.
+  const [compare, setCompare] = useState<{ newer: AnalysisVersion; olderNumber: number } | null>(() => {
+    if (!compareFinalizations) return null;
+    const finals = history.filter((h) => h.kind === 'finalizacao').sort((a, b) => b.versionNumber - a.versionNumber);
+    return finals.length >= 2 ? { newer: finals[0], olderNumber: finals[1].versionNumber } : null;
+  });
   const [toRestore, setToRestore] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -77,6 +88,7 @@ export function VersionHistoryDialog({
                   <View className="flex-row items-center gap-2.5">
                     <Text className="font-sans-black text-[16px] text-ink">Versão {v.versionNumber}</Text>
                     {current ? <Badge label="Atual" tone="primary" /> : null}
+                    {v.kind ? <Badge label={KIND_LABEL[v.kind]} tone={v.kind === 'reabertura' ? 'dab' : 'neutral'} /> : null}
                   </View>
                   <Text className="font-sans text-[13px] text-ink-muted">{new Date(v.createdAt).toLocaleString('pt-BR')}</Text>
                 </View>
