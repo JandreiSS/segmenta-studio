@@ -396,7 +396,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     login: async (email, password) => {
       if (real) {
         try {
-          // A Edge Function confere a senha, limita tentativas e envia o código 2FA.
+          // A Edge Function confere a senha e limita tentativas; com o 2FA ligado, envia o código.
           const res = await invokeFunction<{ access_token: string; refresh_token: string; two_factor_required: boolean }>('auth-login', {
             email,
             password,
@@ -418,8 +418,17 @@ export const useAppStore = create<AppState>()((set, get) => {
       const user = get().users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
       // Mensagem genérica: não revela se o e-mail existe (RF-01)
       if (!user || !user.isActive || !password) return { ok: false, error: 'E-mail ou senha inválidos' };
-      set({ pendingUserId: user.id });
-      return { ok: true, twoFactorRequired: true };
+      // Demonstração igual ao modo real com o 2FA desligado (RF-02 revisado): entra direto.
+      const role = ROLE_ORDER.find((r) => user.roles.includes(r)) ?? user.roles[0];
+      const managed = get().projects.find((p) => p.managerId === user.id);
+      set({
+        currentUser: { ...user, lastLogin: new Date().toISOString() },
+        pendingUserId: null,
+        activeRole: role,
+        activeProjectId: managed?.id ?? null,
+      });
+      get().addAuditLog('LOGIN_OK', 'auth', 'Login com e-mail e senha.');
+      return { ok: true, twoFactorRequired: false, role };
     },
     verify2FA: async (code) => {
       if (real) {

@@ -47,7 +47,7 @@ Cada passo gera um registro no log de auditoria. O gestor define o N de cada lot
 
 | No MVP | Na fase 2 |
 | --- | --- |
-| Login com e-mail, senha e código enviado por e-mail (2FA) | Aba Em andamento |
+| Login com e-mail e senha (o 2FA por e-mail está desligado a pedido do professor; volta pela opção `require_two_factor`) | Aba Em andamento |
 | Usuários e papéis cadastrados pelo admin; projetos conduzidos por um gestor | Diff entre versões |
 | Upload em lote, com hash SHA-256 de cada original e remoção de metadados | Versionamento das imagens |
 | Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer | Labels configuráveis |
@@ -104,7 +104,7 @@ npm install
 npm run dev:web
 ```
 
-Abra <http://localhost:8081>. Sem o arquivo `apps/mobile/.env`, o app entra em **modo demonstração**: os botões abaixo do login preenchem uma conta de cada papel, qualquer código de 6 dígitos passa no 2FA e os dados ficam só na memória (somem ao recarregar a página).
+Abra <http://localhost:8081>. Sem o arquivo `apps/mobile/.env`, o app entra em **modo demonstração**: os botões abaixo do login preenchem uma conta de cada papel, o login entra direto (sem código) e os dados ficam só na memória (somem ao recarregar a página).
 
 - **Android:** `npm run dev:android` com o emulador aberto, ou `npm run dev:app` e escaneie o QR code com o Expo Go.
 - **iOS:** `npm run dev:app` e escaneie o QR code com a câmera do iPhone.

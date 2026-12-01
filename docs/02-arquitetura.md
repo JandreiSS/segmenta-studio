@@ -234,6 +234,8 @@ Os diagramas mostram quem fala com quem e em que ordem, **incluindo os caminhos 
 
 ### 6.1 Login com segundo fator por e-mail (RF-01, RF-02, RF-37)
 
+> **Desligado desde 30/11/2026 (RF-02 revisado, pedido do professor).** A migração `20261130120000_2fa_desligado.sql` deixa `private.app_settings.require_two_factor = false`. Assim, `two_factor_ok()` vale para qualquer sessão, a `auth-login` não envia código e o app registra o login com `register_login` e vai direto para a tela inicial. O fluxo abaixo continua no código e testado (`50-sem-2fa`), e volta com `update private.app_settings set require_two_factor = true;`.
+
 O Supabase Auth confere a senha, mas a sessão que ele emite **não libera nenhum dado** até o código ser confirmado: as políticas RLS exigem um desafio 2FA verificado para aquela sessão (`session_id` do JWT).
 
 ```mermaid
@@ -689,7 +691,7 @@ O cegamento (RF-26 a RF-28) é garantido em quatro níveis, do mais externo ao m
 1. **Quem é você.** Sessão do Supabase Auth (JWT de curta duração com refresh token rotativo) que só vale depois do código 2FA. O app encerra a sessão depois de 30 min sem atividade (RF-05).
 2. **O que você pode fazer.** O app só lê as tabelas diretamente. As únicas escritas diretas são em perfis, projetos, lotes e labels, coluna por coluna e ainda filtradas pelo RLS. Todo o resto (imagens, análises, versões, validação e log) passa por uma função RPC que confere o papel e o dono.
 3. **O que você pode ver.** As políticas RLS filtram cada consulta pelo usuário do JWT: o avaliador só vê as próprias análises, o gestor só os próprios projetos, e o validador só vê imagens prontas que ele não anotou. A comparação entrega as análises como A, B, C, sem nomes. Pedir a análise de outra pessoa devolve **NOT_FOUND**, para não confirmar que ela existe, e grava `ACESSO_NEGADO` no log.
-4. **Como provamos.** A bateria pgTAP em `supabase/tests/database/` (R-05; hoje com 137 verificações, incluindo login sem e-mail no log e envio conferido) roda no CI a cada pull request, num Supabase local criado do zero pelas migrações. Ela cobre o RLS de cada papel (avaliador, validador, gestor, admin), o bloqueio sem 2FA, a imutabilidade de versões, resultado e log, RN-07, RF-29, RN-05, RN-08 e `verify_audit_chain()`. Para rodar localmente: `npx supabase db reset --local` e `npx supabase test db`.
+4. **Como provamos.** A bateria pgTAP em `supabase/tests/database/` (R-05; hoje com 145 verificações, incluindo login sem e-mail no log e envio conferido) roda no CI a cada pull request, num Supabase local criado do zero pelas migrações. Ela cobre o RLS de cada papel (avaliador, validador, gestor, admin), o bloqueio sem 2FA, a imutabilidade de versões, resultado e log, RN-07, RF-29, RN-05, RN-08 e `verify_audit_chain()`. Para rodar localmente: `npx supabase db reset --local` e `npx supabase test db`.
 
 ### O que o app recebe e o que fica no servidor
 

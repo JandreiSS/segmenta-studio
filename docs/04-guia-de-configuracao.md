@@ -73,7 +73,7 @@ npm run dev:web
 ```
 
 3. Abra <http://localhost:8081/diagnostico> para conferir a conexão: a tela diz se o `.env` foi lido e se as migrações do banco já foram aplicadas.
-4. Abra <http://localhost:8081> e entre com o admin. O código 2FA chega por e-mail.
+4. Abra <http://localhost:8081> e entre com o admin. O 2FA está desligado (RF-02 revisado), então o login entra direto, sem código.
 5. Para o Android, rode `npm run dev:android` com o emulador aberto, ou escaneie o QR code com o Expo Go.
 
 ## O que fica para depois
