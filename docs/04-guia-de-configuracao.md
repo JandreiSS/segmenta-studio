@@ -1,6 +1,6 @@
 # 04 · Guia de configuração (Supabase + Cloudflare R2 + app)
 
-Passo a passo para sair do modo demonstração e usar dados reais. Sem o `.env` preenchido, o app continua funcionando no **modo demonstração** (dados em memória).
+Passo a passo para sair do modo demonstração e usar dados reais. Sem o `.env` preenchido, o app mostra "App sem configuração". O **modo demonstração** (dados em memória) só liga com `EXPO_PUBLIC_DEMO=true` (R-13).
 
 ## 1. Supabase: banco
 

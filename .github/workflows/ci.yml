@@ -24,7 +24,7 @@ jobs:
       run:
         working-directory: apps/mobile
     env:
-      # O build roda sem .env: o app sobe em modo demonstração.
+      # O CI roda sem .env (nada fala com o Supabase real).
       EXPO_NO_DOTENV: '1'
       EXPO_NO_TELEMETRY: '1'
     steps:
@@ -55,8 +55,11 @@ jobs:
       - name: Testes
         run: npx jest --ci
 
+      # R-13: sem .env, o build só passa com a demonstração pedida de forma explícita.
       - name: Build web
-        run: npx expo export --platform web --output-dir dist
+        run: npm run build:web
+        env:
+          EXPO_PUBLIC_DEMO: 'true'
 
   # R-04: as migrações sobem num banco limpo e os testes pgTAP passam.
   # Supabase local no runner (Docker); nada fala com o Supabase real.

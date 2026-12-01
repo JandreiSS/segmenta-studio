@@ -59,7 +59,7 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | Tarefa | Resumo | Observação |
 |---|---|---|
 | R-17 | Log pseudonimizado: o log guarda só um identificador opaco; dados pessoais numa tabela separada que pode ser anonimizada | Grande e sensível: mexe na cadeia de hash do log. As falhas de login gravadas **antes** do R-18 ainda têm o e-mail em texto, e o log é imutável. Decidir em grupo como tratar |
-| R-13 | Modo demonstração só com `EXPO_PUBLIC_DEMO=true` | Pequena |
+| ~~R-13~~ | Feito em 30/11: demonstração só com `EXPO_PUBLIC_DEMO=true`; sem configuração, tela de erro e build recusado | Concluída |
 | R-15 | CSP e cabeçalhos de segurança da versão web | Depende de onde a web vai ser hospedada |
 | R-16 | `docs/07-privacidade-lgpd.md` (registro das operações, RIPD, retenção, operadores) | Só documento; base para o R-19 |
 | R-19 | Retenção automática com `pg_cron` | Usa os prazos do R-16 |

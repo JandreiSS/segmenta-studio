@@ -26,8 +26,10 @@ describe('resolveDataMode', () => {
 
 describe('checagem antes do build de produção', () => {
   const script = join(__dirname, '../../../scripts/checar-ambiente.mjs');
-  const rodar = (env: Record<string, string>) =>
-    spawnSync(process.execPath, [script], { env: { PATH: process.env.PATH ?? '', EXPO_NO_DOTENV: '1', ...env }, encoding: 'utf8' });
+  const rodar = (extra: Record<string, string>) => {
+    const env: Record<string, string> = { PATH: process.env.PATH ?? '', EXPO_NO_DOTENV: '1', ...extra };
+    return spawnSync(process.execPath, [script], { env: env as unknown as NodeJS.ProcessEnv, encoding: 'utf8' });
+  };
 
   it('sem configuração e sem demonstração: o build falha com a explicação', () => {
     const r = rodar({});

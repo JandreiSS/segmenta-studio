@@ -100,11 +100,17 @@ cd ki67
 npm install
 ```
 
+Crie o arquivo `apps/mobile/.env` só com a linha abaixo. Desde o R-13, a demonstração precisa ser pedida de forma explícita: sem `.env`, o app mostra "App sem configuração" em vez de abrir com dados de exemplo.
+
+```bash
+EXPO_PUBLIC_DEMO=true
+```
+
 ```bash
 npm run dev:web
 ```
 
-Abra <http://localhost:8081>. Sem o arquivo `apps/mobile/.env`, o app entra em **modo demonstração**: os botões abaixo do login preenchem uma conta de cada papel, o login entra direto (sem código) e os dados ficam só na memória (somem ao recarregar a página).
+Abra <http://localhost:8081>. No **modo demonstração**, os botões abaixo do login preenchem uma conta de cada papel, o login entra direto (sem código) e os dados ficam só na memória (somem ao recarregar a página).
 
 - **Android:** `npm run dev:android` com o emulador aberto, ou `npm run dev:app` e escaneie o QR code com o Expo Go.
 - **iOS:** `npm run dev:app` e escaneie o QR code com a câmera do iPhone.
@@ -138,7 +144,8 @@ Todos rodam na pasta `ki67`.
 
 | Sintoma | Solução |
 | --- | --- |
-| O app abre em modo demonstração mesmo com o `.env` | O arquivo precisa estar em `apps/mobile/.env`. Pare o Expo e rode `npm run dev:web` de novo |
+| O app abre em modo demonstração mesmo com o `.env` | Tire a linha `EXPO_PUBLIC_DEMO=true`: ela vale mais que o Supabase. Pare o Expo e rode `npm run dev:web` de novo |
+| O app mostra "App sem configuração" | Falta o `apps/mobile/.env`, ou ele está incompleto. Preencha a URL e a chave do Supabase, ou use `EXPO_PUBLIC_DEMO=true` para a demonstração (R-13) |
 | A tela `/diagnostico` diz que o banco não foi preparado | Aplique as migrações de `supabase/migrations/` (seção 1 do [guia](docs/04-guia-de-configuracao.md)) |
 | O código 2FA não chega | Sem domínio verificado, o Resend só envia para o e-mail da própria conta. Só em desenvolvimento: deixe `RESEND_API_KEY` vazia, use `DEV_LOG_2FA_CODE=true` e leia o código em Supabase > Edge Functions > Logs |
 | A imagem não abre ou o upload falha com erro de CORS | Confira a política de CORS do bucket no R2 e se a origem do app está em `APP_ORIGINS` |
