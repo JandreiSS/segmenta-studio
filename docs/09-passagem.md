@@ -76,6 +76,23 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 
 Decidam em grupo se algum deles é problema.
 
+## 4.1 Frontend web experimental (`apps/web`) fora da `main`
+
+O PR #25 trouxe um segundo frontend em HTML/JS puro (`apps/web`). Nos testes, ele mostrou bugs visuais. Também tinha estas lacunas:
+- foi testado só contra um servidor simulado;
+- não tem testes e não roda no CI;
+- traz uma terceira cópia das regras de metadados, sem teste.
+
+Por isso ele foi **isolado**: saiu da `main` até o grupo decidir qual será o frontend oficial. O frontend da `main` continua sendo o `apps/mobile` (Expo), com o layout do Figma do #23.
+
+Nada se perdeu. O código está na branch `Ishida` e no commit `36b7653`. Para trazê-lo de volta numa branch de trabalho:
+
+```bash
+git checkout 36b7653 -- apps/web
+```
+
+Antes de voltar para a `main`, ele precisa de testes, entrar no CI, usar as regras de metadados testadas com `tests/fixtures/imagens` e ser testado contra o Supabase real.
+
 ## 5. Como trabalhar
 
 - **Cada um na sua branch, um PR por tarefa para a `main`.** O administrador revisa e mescla. Ninguém faz commit direto na `main`.
