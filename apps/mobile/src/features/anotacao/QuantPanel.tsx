@@ -18,11 +18,13 @@ export function StratBadge({ index }: { index: number | null }) {
 }
 
 export function SaveIndicator({ status, version, offline }: { status: SaveStatus; version: number; offline: boolean }) {
-  const text = status === 'saved' ? (version > 0 ? `Salvo · v${version}` : 'Salvo') : status === 'saving' ? 'Salvando...' : offline ? 'Offline' : 'Não salvo';
-  const tone = status === 'saved' ? 'text-ink-muted' : status === 'saving' ? 'text-amber-700' : 'text-danger';
+  // R-28: com mudança não salva, o trabalho já está no rascunho; falta o "Salvar versão".
+  const text = status === 'saved' ? (version > 0 ? `Salvo · v${version}` : 'Salvo') : status === 'saving' ? 'Salvando...'
+    : offline ? 'Offline · rascunho no aparelho' : 'Rascunho guardado · falta salvar';
+  const tone = status === 'saved' ? 'text-ink-muted' : 'text-amber-700';
   return (
     <View accessibilityLiveRegion="polite" className="flex-row items-center gap-1.5">
-      <View className={`h-1.5 w-1.5 rounded-full ${status === 'saved' ? 'bg-emerald-600' : status === 'saving' ? 'bg-amber-600' : 'bg-danger'}`} />
+      <View className={`h-1.5 w-1.5 rounded-full ${status === 'saved' ? 'bg-emerald-600' : 'bg-amber-600'}`} />
       <Text className={`font-sans-semibold text-[12px] ${tone}`}>{text}</Text>
     </View>
   );

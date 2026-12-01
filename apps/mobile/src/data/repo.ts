@@ -283,8 +283,33 @@ export const saveVersion = (analysisId: string, base: number, marks: unknown[], 
     p_marks: marks,
     p_observation: observation,
     p_device: deviceLabel(),
-    p_kind: 'autosave',
+    p_kind: 'manual', // R-28: só o salvar de propósito cria versão
   });
+
+// R-28: rascunho da análise no servidor. Uma linha por análise, sobrescrita; não cria
+// versão nem entra no log. Some sozinho quando nasce uma versão (salvar, finalizar, restaurar).
+export interface ServerDraft {
+  ok: boolean;
+  error?: string;
+  draft: true | null;
+  marks?: unknown[];
+  observation?: string;
+  base_version?: number;
+  updated_at?: string;
+}
+
+export const saveDraft = (analysisId: string, base: number, marks: unknown[], observation: string) =>
+  rpc<{ ok: boolean; error?: string; saved_at?: string }>('save_analysis_draft', {
+    p_analysis_id: analysisId,
+    p_base_version: base,
+    p_marks: marks,
+    p_observation: observation,
+    p_device: deviceLabel(),
+  });
+
+export const getDraft = (analysisId: string) => rpc<ServerDraft>('get_analysis_draft', { p_analysis_id: analysisId });
+
+export const discardDraft = (analysisId: string) => rpc<{ ok: boolean }>('discard_analysis_draft', { p_analysis_id: analysisId });
 
 export const finalizeVersion = (analysisId: string, base: number, marks: unknown[], observation: string) =>
   rpc<SaveVersionResult | RpcFailure>('finalize_analysis', {

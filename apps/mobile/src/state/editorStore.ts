@@ -5,8 +5,13 @@
  *
  * Modo real: abre pela RPC open_analysis (que barra análises de outros e grava
  * ANALISE_ABERTA), salva com a "versão base" para detectar outro aparelho
- * salvando ao mesmo tempo (§6.4) e guarda o rascunho no aparelho até o servidor
- * confirmar. Modo demo: usa o appStore em memória.
+ * salvando ao mesmo tempo (§6.4). Modo demo: usa o appStore em memória.
+ *
+ * R-28: o trabalho nunca se perde, mas só o "Salvar" de propósito vira versão (e log):
+ *   - rascunho no aparelho 0,4 s depois de cada mudança (persistDraft);
+ *   - rascunho no servidor por syncDraft (a tela chama no máximo a cada 30 s, ao sair e
+ *     quando a rede volta), sem versão nem log;
+ *   - ao abrir, vale o rascunho mais recente (aparelho ou servidor) feito sobre a versão atual.
  */
 import { create } from 'zustand';
 
@@ -42,6 +47,8 @@ interface EditorState {
   saveStatus: SaveStatus;
   dirty: boolean;
   restoredDraft: boolean;
+  /** Há mudança que ainda não foi para o rascunho do servidor (R-28). */
+  draftPending: boolean;
   /** Outro aparelho salvou antes (VERSION_CONFLICT). */
   conflict: { serverVersion: number } | null;
   tool: Tool;
@@ -62,6 +69,8 @@ interface EditorState {
   undo: () => void;
   redo: () => void;
   save: () => Promise<boolean>;
+  /** Envia o rascunho ao servidor se algo mudou desde o último envio (R-28). */
+  syncDraft: () => Promise<void>;
   finalize: () => Promise<boolean>;
   restore: (versionNumber: number) => Promise<boolean>;
   resolveConflict: (keep: 'mine' | 'server') => Promise<void>;
@@ -82,6 +91,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const { imageId, marks, observation, activeVersion, readOnly, dirty } = get();
       if (imageId && !readOnly && dirty) void writeDraft(userId(), imageId, { baseVersion: activeVersion, marks, observation });
     }, 400);
+    if (!get().readOnly) set({ draftPending: true });
   };
 
   // Toda mudança nas marcações passa por aqui: entra na pilha de desfazer.
@@ -116,7 +126,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }
       return false;
     }
-    set({ activeVersion: res.version_number, saveStatus: 'saved', dirty: false, conflict: null, readOnly: finalized || get().readOnly });
+    // O banco apaga o rascunho do servidor junto com a versão nova (R-28).
+    set({ activeVersion: res.version_number, saveStatus: 'saved', dirty: false, draftPending: false, conflict: null, readOnly: finalized || get().readOnly });
     if (imageId) await clearDraft(userId(), imageId);
     await patchAnalysis(res.version_number, finalized);
     return true;
@@ -149,6 +160,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     saveStatus: 'saved',
     dirty: false,
     restoredDraft: false,
+    draftPending: false,
     conflict: null,
     tool: 'point',
     activeLabel: 'reagente',
@@ -158,7 +170,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const app = useAppStore.getState();
       const analysis = app.analyses.find((a) => a.imageId === imageId && a.evaluatorId === app.currentUser?.id);
       const image = app.images.find((i) => i.id === imageId);
-      const base = { imageId, undoStack: [], redoStack: [], saveStatus: 'saved' as SaveStatus, dirty: false, selectedMarkId: null, conflict: null, restoredDraft: false, loadError: null };
+      const base = { imageId, undoStack: [], redoStack: [], saveStatus: 'saved' as SaveStatus, dirty: false, draftPending: false, selectedMarkId: null, conflict: null, restoredDraft: false, loadError: null };
 
       if (!real) {
         set({
@@ -205,10 +217,23 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         }
       }
 
-      // Rascunho guardado no aparelho e ainda não confirmado pelo servidor.
-      const draft = await readDraft(userId(), imageId);
-      if (draft && !get().readOnly && draft.baseVersion === get().activeVersion) {
-        set({ marks: draft.marks, observation: draft.observation, dirty: true, saveStatus: 'unsaved', restoredDraft: true });
+      // Rascunho ainda não salvo de propósito: vale o mais recente entre o do aparelho e o
+      // do servidor (R-28), desde que feito sobre a versão que acabou de abrir.
+      if (get().readOnly) return;
+      const local = await readDraft(userId(), imageId);
+      const server = real && get().analysisId ? await repo.getDraft(get().analysisId!).catch(() => null) : null;
+      type Candidate = { marks: AnnotationMark[]; observation: string; base: number; at: string; fromServer: boolean };
+      const candidates: Candidate[] = [];
+      if (local) candidates.push({ marks: local.marks, observation: local.observation, base: local.baseVersion, at: local.updatedAt, fromServer: false });
+      if (server?.ok && server.draft) {
+        candidates.push({ marks: (server.marks ?? []) as AnnotationMark[], observation: server.observation ?? '',
+                          base: server.base_version ?? -1, at: server.updated_at ?? '', fromServer: true });
+      }
+      const usable = candidates.filter((d) => d.base === get().activeVersion);
+      const draft = usable.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+      if (draft) {
+        set({ marks: draft.marks, observation: draft.observation, dirty: true, saveStatus: 'unsaved', restoredDraft: true,
+              draftPending: !draft.fromServer });
       }
     },
 
@@ -276,6 +301,20 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       if (!result.ok) useAppStore.getState().showToast(result.error);
       return result.ok;
     },
+    syncDraft: async () => {
+      const { analysisId, marks, observation, activeVersion, readOnly, conflict, draftPending } = get();
+      if (!real || !analysisId || readOnly || conflict || !draftPending) return;
+      set({ draftPending: false });
+      try {
+        const res = await repo.saveDraft(analysisId, activeVersion, marks, observation);
+        // Mudou algo durante o envio: fica pendente para a próxima vez.
+        if (!res.ok || get().marks !== marks || get().observation !== observation) set({ draftPending: !!res.ok || get().draftPending });
+      } catch (e) {
+        set({ draftPending: true });
+        // Sem rede: o rascunho está no aparelho e vai ao servidor quando a conexão voltar.
+        if (!isNetworkError(e)) console.warn('rascunho no servidor falhou', e);
+      }
+    },
     finalize: async () => {
       const { imageId, analysisId, marks, observation, activeVersion } = get();
       if (!imageId) return false;
@@ -330,6 +369,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         await get().save();
       } else {
         await clearDraft(userId(), imageId);
+        const { analysisId } = get();
+        if (real && analysisId) await repo.discardDraft(analysisId).catch(() => undefined);
         await get().load(imageId);
       }
     },

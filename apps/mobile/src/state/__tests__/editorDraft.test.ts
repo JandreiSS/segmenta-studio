@@ -23,7 +23,13 @@ const mockApp = {
 };
 
 jest.mock('@/data/mode', () => ({ DATA_MODE: 'supabase', isDemo: false }));
-jest.mock('@/data/repo', () => mockRepo);
+// Acesso tardio: o editorStore é importado antes de mockRepo existir.
+jest.mock('@/data/repo', () =>
+  Object.fromEntries(
+    ['openAnalysis', 'loadHistory', 'loadPreAnnotation', 'saveVersion', 'finalizeVersion', 'restoreVersion', 'saveDraft', 'getDraft', 'discardDraft']
+      .map((nome) => [nome, (...args: unknown[]) => (mockRepo as Record<string, jest.Mock>)[nome](...args)]),
+  ),
+);
 jest.mock('@/services/cloudflare', () => ({ getSignedImageUrl: jest.fn(async () => 'https://img') }));
 jest.mock('@/services/supabase', () => ({ isNetworkError: (e: unknown) => e instanceof TypeError }));
 jest.mock('@/state/appStore', () => ({
@@ -49,6 +55,7 @@ beforeEach(async () => {
   mockLocal.clear();
   mockRepo.openAnalysis.mockResolvedValue(versao(2, [{ id: 'v', ...MARCA }]));
   mockRepo.loadHistory.mockResolvedValue([]);
+  mockRepo.loadPreAnnotation.mockResolvedValue([]);
   mockRepo.getDraft.mockResolvedValue({ ok: true, draft: null });
   mockRepo.saveDraft.mockResolvedValue({ ok: true, saved_at: '2026-11-30T12:00:00Z' });
   mockRepo.saveVersion.mockResolvedValue({ ok: true, version_number: 3 });

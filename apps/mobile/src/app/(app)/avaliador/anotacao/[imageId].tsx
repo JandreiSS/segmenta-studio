@@ -29,7 +29,9 @@ import { type Tool, useEditorStore } from '@/state/editorStore';
 import { colors } from '@/theme/colors';
 import { calculateKi67Index, countMarks, formatKi67 } from '@/utils/ki67';
 
-const AUTOSAVE_MS = 5000; // salva 5 s depois da última alteração (RF-21: até 10 s)
+// R-28: o rascunho vai ao aparelho na hora (editorStore) e ao servidor no máximo a cada 30 s.
+// Versão (histórico e log) só no "Salvar versão" ou no "Finalizar".
+const DRAFT_SYNC_MS = 30_000;
 
 const TOOLS: { tool: Tool; icon: LucideIcon; key: string; label: string }[] = [
   { tool: 'select', icon: MousePointer2, key: 'V', label: 'Selecionar' },
@@ -100,15 +102,19 @@ export default function AnnotationScreen() {
   }, [allowed, imageId]);
 
   useEffect(() => {
-    if (editor.restoredDraft) showToast('Rascunho recuperado: marcações locais restauradas.');
+    if (editor.restoredDraft) showToast('Rascunho recuperado: suas alterações ainda não salvas foram restauradas.');
   }, [editor.restoredDraft, showToast]);
 
-  // Salvamento automático (RF-21).
+  // Rascunho no servidor (R-28): no máximo um envio a cada 30 s enquanto houver mudança
+  // pendente (o timer não reinicia a cada marcação), e de novo quando a rede volta.
   useEffect(() => {
-    if (!editor.dirty || editor.readOnly || !isOnline || editor.saveStatus === 'saving') return;
-    const timer = setTimeout(() => useEditorStore.getState().save(), AUTOSAVE_MS);
+    if (!editor.draftPending || editor.readOnly || !isOnline) return;
+    const timer = setTimeout(() => void useEditorStore.getState().syncDraft(), DRAFT_SYNC_MS);
     return () => clearTimeout(timer);
-  }, [editor.marks, editor.observation, editor.dirty, editor.readOnly, editor.saveStatus, isOnline]);
+  }, [editor.draftPending, editor.readOnly, isOnline]);
+
+  // Ao sair da tela, o rascunho pendente vai para o servidor.
+  useEffect(() => () => void useEditorStore.getState().syncDraft(), [imageId]);
 
   // Atalhos de teclado na web (RNF-10): 1/2 label, V/P/C/G ferramenta, Z desfaz, Shift+Z refaz, +/-/0 zoom.
   useEffect(() => {
