@@ -185,7 +185,7 @@ export function AuditLogView({ logs, users, images }: { logs: AuditLog[]; users:
             render: (l) => (
               <View className="gap-0.5">
                 <Cell className="font-sans-semibold text-[14px] text-ink">{l.ipAddress}</Cell>
-                <Cell className="font-sans text-[13px] text-ink-muted" lines={1}>
+                <Cell className="font-sans text-[13px] text-ink-muted" lines={2}>
                   {l.device}
                 </Cell>
               </View>

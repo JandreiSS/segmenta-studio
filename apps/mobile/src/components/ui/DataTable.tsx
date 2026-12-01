@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+
+// Texto longo sem espaços (ex.: nome técnico do navegador) quebra dentro da coluna, na web.
+const BREAK_ANYWHERE = Platform.OS === 'web' ? ({ overflowWrap: 'anywhere', wordBreak: 'break-word' } as object) : undefined;
 
 export interface Column<T> {
   key: string;
@@ -55,7 +58,8 @@ export function DataTable<T>({
                 {columns.map((c, idx) => (
                   <View
                     key={c.key}
-                    style={{ flexGrow: 1, flexBasis: c.width, minWidth: c.width }}
+                    // overflow hidden: nenhuma célula invade a coluna vizinha
+                    style={{ flexGrow: 1, flexBasis: c.width, minWidth: c.width, overflow: 'hidden' }}
                     className={`justify-center py-5 ${idx < columns.length - 1 ? 'pr-4' : ''} ${alignClass(c.align)}`}
                   >
                     {c.render(row)}
@@ -81,7 +85,7 @@ export function Cell({
   lines?: number;
 }) {
   return (
-    <Text numberOfLines={lines} className={className}>
+    <Text numberOfLines={lines} className={className} style={BREAK_ANYWHERE}>
       {children}
     </Text>
   );
