@@ -7,6 +7,7 @@
     "postinstall": "npm --prefix apps/mobile install",
     "dev:app": "npm --prefix apps/mobile start",
     "dev:web": "npm --prefix apps/mobile run web",
+    "gen:types": "npx supabase@2.122.0 gen types typescript --local --schema public > apps/mobile/src/types/supabase.generated.ts",
     "dev:android": "npm --prefix apps/mobile run android",
     "test": "npm --prefix apps/mobile test",
     "typecheck": "npm --prefix apps/mobile run typecheck",

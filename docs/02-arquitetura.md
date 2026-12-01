@@ -167,6 +167,7 @@ ki67/
 | O limiar de cor da pré-anotação | `THRESHOLDS` em `apps/mobile/src/features/anotacao/colorThreshold.ts` |
 | Uma tabela ou coluna | Uma migração **nova** em `supabase/migrations/` (`npx supabase migration new <nome>`), com teste pgTAP em `supabase/tests/database/`. Migração já aplicada não se edita |
 | O índice, a concordância ou o formato Labelme/CSV | `apps/mobile/src/utils/ki67.ts` |
+| Uma coluna, tabela, view ou enum do banco | Crie uma migração em `supabase/migrations/`, rode `npm run gen:types` e ajuste os tipos do app até `apps/mobile/src/types/dbChecks.ts` compilar (R-08). O CI falha se o arquivo gerado estiver desatualizado. |
 | Login, 2FA, cadastro de usuário ou URLs do R2 | `supabase/functions/<nome-da-função>/handler.ts`, com teste em `supabase/functions/tests/<nome-da-função>.test.ts`. Para rodar: `deno test --node-modules-dir=none --allow-env --allow-net=none --allow-read=../../tests/fixtures tests/` dentro de `supabase/functions` (ou pela imagem Docker `denoland/deno`) |
 | Uma variável de ambiente | `apps/mobile/.env.example` (app) ou `supabase/functions/.env.example` (funções), com comentário explicando o valor |
 

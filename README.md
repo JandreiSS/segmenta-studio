@@ -136,6 +136,7 @@ Todos rodam na pasta `ki67`.
 | `npm run dev:web` | Abre o app no navegador, em http://localhost:8081 |
 | `npm run dev:app` | Inicia o Expo (Metro) e mostra o QR code para o Expo Go |
 | `npm run dev:android` | Abre o app no emulador Android |
+| `npm run gen:types` | Regera os tipos do app a partir do banco local (rode depois de criar uma migração; o CI confere) |
 | `npm test` | Testes das classes e contagens, da limpeza de metadados, do rascunho e da pré-anotação |
 | `npm run typecheck` | Checagem de tipos do TypeScript |
 | `npm run lint` | ESLint |

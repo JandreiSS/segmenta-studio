@@ -83,6 +83,13 @@ jobs:
       - name: Testes do banco (pgTAP)
         run: npx --yes supabase@2.122.0 test db
 
+      # R-08: os tipos do app gerados do banco precisam acompanhar as migrações.
+      # Mudou o banco? Rode `npm run gen:types` e commite apps/mobile/src/types/supabase.generated.ts.
+      - name: Tipos do app em dia com o banco
+        run: |
+          npx --yes supabase@2.122.0 gen types typescript --db-url "postgresql://postgres:postgres@127.0.0.1:54322/postgres" --schema public > /tmp/supabase.generated.ts
+          diff -u apps/mobile/src/types/supabase.generated.ts /tmp/supabase.generated.ts
+
   # R-06: Edge Functions checadas e testadas com Supabase, R2 e Resend simulados.
   # --allow-net=none: nenhum teste consegue falar com um serviço de verdade.
   # --node-modules-dir=none: os pacotes npm: vêm do cache do Deno, não do package.json da raiz.

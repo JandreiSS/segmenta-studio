@@ -192,6 +192,8 @@ export interface DbMyAnalysisRow {
   project_id: string;
   project_name: string;
   class_counts: Record<string, number> | null;
+  /** R-30: já foi reavaliada (pedido aprovado). */
+  reevaluated: boolean | null;
 }
 
 export interface DbBatchProgressRow {
