@@ -12,7 +12,6 @@ import { memo } from 'react';
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { type Frame, imageRect, toScreen, type Viewport } from '@/features/anotacao/geometry';
-import { colors } from '@/theme/colors';
 import type { AnnotationMark } from '@/types';
 import { DEFAULT_LABELS, type LabelSymbol, labelOf, type ProjectLabel } from '@/utils/classes';
 

@@ -109,7 +109,7 @@ export function generateLabelmeJson(imageCode: string, imageWidth: number, image
 export function generateCsvExport(
   batchName: string,
   labels: ProjectLabel[],
-  records: Array<{ imageCode: string; evaluatorCode: string; counts: ClassCounts; status: string; lastSavedAt: string; observation: string }>,
+  records: { imageCode: string; evaluatorCode: string; counts: ClassCounts; status: string; lastSavedAt: string; observation: string }[],
 ): string {
   const ordered = sortLabels(labels);
   const quote = (s: string) => `"${(s || '').replace(/"/g, '""')}"`;
