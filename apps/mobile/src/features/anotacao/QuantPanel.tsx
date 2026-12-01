@@ -38,8 +38,14 @@ interface QuantPanelProps {
   counts: ClassCounts;
   activeLabel: MarkLabel;
   onLabel: (label: MarkLabel) => void;
-  /** Pré-marcação por cor (IHC): só quando o projeto tem a classe "nao_reagente". */
+  /** Pré-marcar por exemplo a classe ativa (só na web: precisa ler os pixels). */
   onPreAnnotate?: () => void;
+  /** Quantos exemplos da classe ativa já existem (sem nenhum, o botão fica desabilitado). */
+  exampleCount?: number;
+  preAnnotating?: boolean;
+  /** Sugestões pendentes e o atalho de aceitar todas. */
+  suggestionCount?: number;
+  onAcceptAll?: () => void;
   observation: string;
   onObservation: (text: string) => void;
   activeVersion: number;
@@ -54,6 +60,10 @@ export function QuantPanel({
   activeLabel,
   onLabel,
   onPreAnnotate,
+  exampleCount = 0,
+  preAnnotating,
+  suggestionCount = 0,
+  onAcceptAll,
   observation,
   onObservation,
   activeVersion,
@@ -61,6 +71,7 @@ export function QuantPanel({
   readOnly,
 }: QuantPanelProps) {
   const total = totalOf(counts);
+  const activeName = labels.find((l) => l.key === activeLabel)?.name ?? 'classe';
   const pct = (n: number) => (total > 0 ? `${((n / total) * 100).toFixed(1).replace('.', ',')}%` : '0%');
   const rows = classRows(labels, counts);
 
@@ -108,13 +119,35 @@ export function QuantPanel({
       </View>
 
       {!readOnly && onPreAnnotate ? (
+        <View className="gap-1.5">
+          <Pressable
+            onPress={onPreAnnotate}
+            disabled={!exampleCount || preAnnotating}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !exampleCount || preAnnotating }}
+            className={`min-h-[42px] flex-row items-center justify-center gap-2 rounded-[10px] bg-surface-alt px-3.5 ${
+              exampleCount ? 'web:hover:bg-primary-muted/50' : 'opacity-50'
+            }`}
+          >
+            <Sparkles size={16} color={colors.primary} />
+            <Text numberOfLines={1} className="shrink font-sans-semibold text-[13px] text-primary">
+              {preAnnotating ? 'Procurando...' : `Pré-marcar ${activeName}`}
+            </Text>
+          </Pressable>
+          <Text className="font-sans text-[12px] leading-[17px] text-ink-muted">
+            {exampleCount
+              ? `Procura regiões parecidas com ${exampleCount === 1 ? 'o exemplo marcado' : `os ${exampleCount} exemplos marcados`}.`
+              : 'Marque um ou mais exemplos desta classe primeiro.'}
+          </Text>
+        </View>
+      ) : null}
+      {!readOnly && suggestionCount && onAcceptAll ? (
         <Pressable
-          onPress={onPreAnnotate}
+          onPress={onAcceptAll}
           accessibilityRole="button"
-          className="min-h-[42px] flex-row items-center justify-center gap-2 rounded-[10px] bg-surface-alt px-3.5 web:hover:bg-primary-muted/50"
+          className="min-h-[38px] flex-row items-center justify-center gap-2 rounded-[10px] border border-line px-3.5 web:hover:bg-surface-alt"
         >
-          <Sparkles size={16} color={colors.primary} />
-          <Text className="font-sans-semibold text-[13px] text-primary">Pré-marcar não reagentes</Text>
+          <Text className="font-sans-semibold text-[13px] text-ink">Aceitar todas as sugestões ({suggestionCount})</Text>
         </Pressable>
       ) : null}
 

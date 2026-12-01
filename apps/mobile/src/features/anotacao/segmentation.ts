@@ -112,7 +112,7 @@ export function segmentAt(img: Pixels, sx: number, sy: number, opts: SegmentOpti
   if (area < (opts.minArea ?? 12)) return { ok: false, reason: 'pequena' };
 
   // 5. borda externa e simplificação
-  const contour = traceBoundary(mask, w, h, y0 * w + x0);
+  const contour = traceBoundary((q) => mask[q] === 1, w, h, y0 * w + x0);
   let eps = 0.9;
   let simple = simplifyClosed(contour, eps);
   while (simple.length > (opts.maxVertices ?? 60) && eps < 50) {
@@ -196,9 +196,9 @@ function cutNeck(mask: Uint8Array, w: number, h: number, seed: number, r: number
   return area;
 }
 
-/** Rastreamento de Moore da borda externa da região que contém `seed`. */
-function traceBoundary(mask: Uint8Array, w: number, h: number, seed: number): { x: number; y: number }[] {
-  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1;
+/** Rastreamento de Moore da borda externa da região (`inside`) que contém `seed`. */
+export function traceBoundary(inside: (p: number) => boolean, w: number, h: number, seed: number): { x: number; y: number }[] {
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && inside(y * w + x);
   // Ponto de partida: o pixel da região mais à esquerda na linha do clique (borda garantida).
   let sx = seed % w;
   const sy = (seed - sx) / w;

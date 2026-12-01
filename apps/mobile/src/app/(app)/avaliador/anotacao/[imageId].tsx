@@ -26,6 +26,7 @@ import { isDemo } from '@/data/mode';
 import { AnnotationCanvas, type CanvasHandle } from '@/features/anotacao/AnnotationCanvas';
 import { canSegment, loadPixels } from '@/features/anotacao/imagePixels';
 import { polygonCenter, simplifyPolygon } from '@/features/anotacao/polygonEdit';
+import { findSimilar } from '@/features/anotacao/byExample';
 import { segmentAt, TOLERANCE_LEVELS } from '@/features/anotacao/segmentation';
 import { LabelSwatch, QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
@@ -110,6 +111,7 @@ export default function AnnotationScreen() {
   const [zoom, setZoom] = useState(1);
   const [tolerance, setTolerance] = useState<Tolerance>('media');
   const [segmenting, setSegmenting] = useState(false);
+  const [preAnnotating, setPreAnnotating] = useState(false);
   const tools = canSegment() ? [...TOOLS, SEGMENT_TOOL] : TOOLS;
   const [dark, setDark] = useState(true);
   const [grid, setGrid] = useState(true);
@@ -211,8 +213,9 @@ export default function AnnotationScreen() {
   const total = totalOf(counts);
   const activeLabels = sortLabels(editor.labels).filter((l) => l.isActive);
   const current = labelOf(editor.labels, editor.activeLabel);
-  // Pré-marcação por cor (IHC, RF-17): só nos projetos com a classe "nao_reagente" ativa.
-  const canPreAnnotate = editor.labels.some((l) => l.key === 'nao_reagente' && l.isActive);
+  // Pré-marcar por exemplo: as marcações da classe ativa (já aceitas) são os exemplos.
+  const examples = editor.marks.filter((m) => m.label === editor.activeLabel && !m.isAutoSuggested);
+  const suggestionCount = editor.marks.filter((m) => m.isAutoSuggested).length;
 
   if (!allowed || !image) return <Redirect href="/avaliador" />;
   if (analysis?.status === 'finalizada' && !finalizeOpen) return <Redirect href={`/avaliador/finalizada/${image.id}`} />;
@@ -240,9 +243,43 @@ export default function AnnotationScreen() {
   const compact = width < 480;
   const menuMark = menu ? editor.marks.find((m) => m.id === menu.id) : null;
 
-  const preAnnotate = () => {
-    const added = editor.preAnnotate();
-    showToast(added ? `Pré-marcação concluída: ${added} núcleos adicionados.` : 'Nenhum novo núcleo azul-claro encontrado.');
+  // Acha na imagem as regiões de cor e tamanho parecidos com os exemplos e as acrescenta
+  // como sugestões (tracejadas) da classe ativa, no formato dos exemplos.
+  const preAnnotate = async () => {
+    const uri = useEditorStore.getState().imageUrl ?? image?.imageUrl ?? '';
+    setPreAnnotating(true);
+    const px = await loadPixels(uri);
+    if (!px) {
+      setPreAnnotating(false);
+      showToast('Não foi possível ler esta imagem para pré-marcar.', 'warning');
+      return;
+    }
+    const s = useEditorStore.getState();
+    const own = s.marks.filter((m) => m.label === s.activeLabel && !m.isAutoSuggested);
+    const toPx = (p: { x: number; y: number }) => ({ x: (p.x / 100) * px.width, y: (p.y / 100) * px.height });
+    const polygons = own.filter((m) => m.type === 'polygon' && (m.points?.length ?? 0) >= 3).length;
+    const shape = polygons * 2 >= own.length ? 'polygon' : 'point';
+    // Deixa a tela mostrar "Procurando..." antes do cálculo, que trava a thread por um instante.
+    await new Promise((r) => setTimeout(r, 30));
+    const found = findSimilar(
+      px,
+      own.map((m) => ({ ...toPx(m), points: m.type === 'polygon' ? m.points?.map(toPx) : undefined })),
+      { tolerance: TOLERANCE_LEVELS[tolerance], existing: s.marks.map(toPx), shape },
+    );
+    const added = s.addSuggestions(
+      found.map((f) =>
+        f.polygon
+          ? { type: 'polygon' as const, label: s.activeLabel, x: f.x, y: f.y, points: f.polygon }
+          : { type: 'point' as const, label: s.activeLabel, x: f.x, y: f.y },
+      ),
+    );
+    setPreAnnotating(false);
+    showToast(
+      added
+        ? `Pré-marcação concluída: ${added} sugestão(ões). Aceite ou exclua cada uma, ou aceite todas no painel.`
+        : 'Nenhuma região parecida encontrada: marque mais exemplos ou aumente a tolerância.',
+      added ? 'success' : 'warning',
+    );
   };
 
   const finalize = async () => {
@@ -260,7 +297,14 @@ export default function AnnotationScreen() {
       counts={counts}
       activeLabel={editor.activeLabel}
       onLabel={editor.setActiveLabel}
-      onPreAnnotate={canPreAnnotate ? preAnnotate : undefined}
+      onPreAnnotate={canSegment() ? preAnnotate : undefined}
+      exampleCount={examples.length}
+      preAnnotating={preAnnotating}
+      suggestionCount={suggestionCount}
+      onAcceptAll={() => {
+        const n = editor.acceptAllSuggestions();
+        if (n) showToast(`Sugestões aceitas: ${n}.`);
+      }}
       observation={editor.observation}
       onObservation={editor.setObservation}
       activeVersion={editor.activeVersion}

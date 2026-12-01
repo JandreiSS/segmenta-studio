@@ -26,7 +26,6 @@ import {
 } from '@/data/mockData';
 import { DATA_MODE } from '@/data/mode';
 import * as repo from '@/data/repo';
-import { computePreAnnotationWeb } from '@/features/anotacao/colorThreshold';
 import { sha256Hex, uploadImagesToBatch } from '@/services/cloudflare';
 import { deviceLabel } from '@/services/device';
 import { readAssetBytes } from '@/services/files';
@@ -675,15 +674,11 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     uploadImages: async (batchId, assets, onProgress) => {
       if (real) {
-        // R2 (quarentena) + r2-confirm-upload + pré-anotação por limiar de cor (só na web: D10).
+        // R2 (quarentena) + r2-confirm-upload. A pré-anotação por cor (só Ki-67) saiu:
+        // agora é o "pré-marcar por exemplo", feito pelo avaliador na tela de anotação.
         const report = await uploadImagesToBatch(assets, {
           batchId,
           onProgress: (done, total, name) => onProgress?.(`Enviado ${done} de ${total}: ${name}`),
-          onRegistered: async (imageVersionId, bytes, mime) => {
-            if (Platform.OS !== 'web') return;
-            const marks = await computePreAnnotationWeb(bytes, mime);
-            if (marks) await repo.setPreAnnotation(imageVersionId, marks);
-          },
         });
         await get().refresh();
         return {

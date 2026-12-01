@@ -17,7 +17,6 @@ import { create } from 'zustand';
 
 import { DATA_MODE } from '@/data/mode';
 import * as repo from '@/data/repo';
-import { initialPreAnnotation, preMarkNonReagents } from '@/features/anotacao/preAnnotation';
 import { getSignedImageUrl } from '@/services/cloudflare';
 import { isNetworkError } from '@/services/supabase';
 import { labelsOfImage, useAppStore } from '@/state/appStore';
@@ -43,7 +42,6 @@ interface EditorState {
   activeVersion: number;
   readOnly: boolean;
   /** Pré-anotação guardada da imagem (fonte do botão "pré-marcar não reagentes"). */
-  preAnnotation: AnnotationMark[];
   undoStack: AnnotationMark[][];
   redoStack: AnnotationMark[][];
   saveStatus: SaveStatus;
@@ -69,7 +67,10 @@ interface EditorState {
   acceptSuggestion: (id: string) => void;
   removeMark: (id: string) => void;
   setObservation: (text: string) => void;
-  preAnnotate: () => number;
+  /** Pré-marcar por exemplo: acrescenta as sugestões (tracejadas) de uma vez, num passo do desfazer. */
+  addSuggestions: (marks: Omit<AnnotationMark, 'id' | 'createdAt' | 'isAutoSuggested'>[]) => number;
+  /** Aceita todas as sugestões ainda pendentes. */
+  acceptAllSuggestions: () => number;
   undo: () => void;
   redo: () => void;
   save: () => Promise<boolean>;
@@ -165,7 +166,6 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     observation: '',
     activeVersion: 0,
     readOnly: false,
-    preAnnotation: [],
     undoStack: [],
     redoStack: [],
     saveStatus: 'saved',
@@ -189,11 +189,10 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           ...base,
           analysisId: analysis?.id ?? null,
           imageUrl: image?.imageUrl ?? null,
-          marks: analysis ? analysis.marks : initialPreAnnotation(imageId), // RF-18
+          marks: analysis ? analysis.marks : [],
           observation: analysis?.observation ?? '',
           activeVersion: analysis?.currentVersion ?? 0,
           readOnly: analysis?.status === 'finalizada',
-          preAnnotation: [],
           labels: labelsOfImage(app, imageId),
           activeLabel: firstActive(labelsOfImage(app, imageId), get().activeLabel),
           loading: false,
@@ -210,19 +209,19 @@ export const useEditorStore = create<EditorState>()((set, get) => {
             set({ loading: false, loadError: 'Análise não encontrada.' });
             return;
           }
-          const [url, pre, history] = await Promise.all([
+          // A pré-anotação automática por cor (específica do Ki-67) saiu do fluxo: a análise
+          // abre vazia e o avaliador usa o "pré-marcar por exemplo" quando quiser.
+          const [url, history] = await Promise.all([
             getSignedImageUrl(res.image.image_version_id, 'preview').catch(() => null),
-            res.pre_annotation ? Promise.resolve(res.pre_annotation as unknown as AnnotationMark[]) : repo.loadPreAnnotation(res.image.image_version_id).catch(() => []),
             repo.loadHistory(analysis.id).catch(() => analysis.history),
           ]);
           useAppStore.setState((s) => ({ analyses: s.analyses.map((a) => (a.id === analysis.id ? { ...a, history } : a)) }));
           set({
             imageUrl: url,
-            marks: (res.latest_version?.marks as unknown as AnnotationMark[] | undefined) ?? pre, // RF-18: abre pré-anotada
+            marks: (res.latest_version?.marks as unknown as AnnotationMark[] | undefined) ?? [],
             observation: res.latest_version?.observation ?? '',
             activeVersion: res.analysis.current_version,
             readOnly: res.analysis.read_only,
-            preAnnotation: pre,
             labels: projectLabels(res.labels),
             activeLabel: firstActive(projectLabels(res.labels), get().activeLabel),
             loading: false,
@@ -273,15 +272,23 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       set({ observation: observation.slice(0, 2000), dirty: true, saveStatus: 'unsaved' });
       persistDraft();
     },
-    preAnnotate: () => {
-      const { imageId, marks, preAnnotation } = get();
-      if (!imageId) return 0;
-      const added = real
-        ? preAnnotation.filter((p) => p.label === 'nao_reagente' && !marks.some((m) => m.id === p.id || Math.hypot(m.x - p.x, m.y - p.y) < 1))
-            .map((p) => ({ ...p, isAutoSuggested: true, origin: 'pre_anotacao' as const }))
-        : preMarkNonReagents(imageId, marks);
-      if (added.length) commit([...marks, ...added]);
+    addSuggestions: (suggestions) => {
+      if (get().readOnly || !suggestions.length) return 0;
+      const now = new Date().toISOString();
+      const added = suggestions.map((m, k) => ({
+        ...m,
+        id: `sug_${Date.now().toString(36)}_${k}`,
+        createdAt: now,
+        isAutoSuggested: true,
+        origin: 'pre_anotacao' as const,
+      }));
+      commit([...get().marks, ...added]);
       return added.length;
+    },
+    acceptAllSuggestions: () => {
+      const pending = get().marks.filter((m) => m.isAutoSuggested).length;
+      if (pending) commit(get().marks.map((m) => (m.isAutoSuggested ? { ...m, isAutoSuggested: false } : m)));
+      return pending;
     },
     undo: () => {
       const { undoStack, redoStack, marks } = get();
