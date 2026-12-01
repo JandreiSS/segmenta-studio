@@ -433,6 +433,7 @@ export default function AnnotationScreen() {
 
       <VersionHistoryDialog
         labels={editor.labels}
+        image={{ uri: editor.imageUrl ?? image.imageUrl, width: image.width, height: image.height }}
         visible={historyOpen}
         onClose={() => {
           setHistoryOpen(false);

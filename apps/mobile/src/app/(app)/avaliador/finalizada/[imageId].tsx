@@ -132,6 +132,7 @@ export default function FinalizedReadOnlyView() {
         canRestore={false}
         onRestore={async () => false}
         labels={labels}
+        image={{ uri: imageUri ?? image.imageUrl, width: image.width, height: image.height }}
       />
     </View>
   );

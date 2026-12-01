@@ -70,7 +70,8 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | ~~R-25~~ | Feito em 30/11: o admin edita o projeto e troca o gestor (tela Projetos > Editar). O banco já aplicava as regras; agora há testes (`99-editar-projeto`) | Concluída |
 | ~~R-27~~ | Feito em 30/11 (3 partes): equipe do projeto (só a equipe recebe imagens e valida; retirar não apaga nada; vaga liberada para substituto), tela **Equipe** do gestor e decisão, com justificativa, sobre as análises de quem saiu (contam até o gestor decidir o contrário) | Concluída |
 | ~~R-24~~ | Feito em 01/12: classes por projeto (até 20 ativas), editadas pelo admin e pelo gestor na tela **Classes** (nome, cor, símbolo, ordem, desativar); toda mudança aparece destacada no registro de atividades com o antes e o depois | Concluída |
-| R-29, R-30 | Comparar versões, reavaliação | Funcionalidades de produto |
+| ~~R-29~~ | Feito em 01/12: no histórico, ver qualquer versão sobre a imagem e comparar duas versões (adicionadas, removidas, classe trocada, movidas), casadas pelo id | Concluída |
+| R-30 | Pedido de reavaliação ao gestor | Em andamento |
 | R-08 | Tipos do banco gerados pelo `supabase gen types` e conferidos no CI | |
 | ~~R-09~~ | Feito em 01/12: o sistema é genérico (Segmenta Studio). Sem índice, ICC ou divergência; contagem por classe (`class_counts`) e consenso pelas marcações em que todas as análises concordam | Concluída |
 | R-07 | Mover `apps/mobile` → `frontend/` e `supabase/` → `backend/supabase/` | Só no fim, num momento sem PRs abertos |
