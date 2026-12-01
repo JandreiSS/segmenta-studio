@@ -34,13 +34,13 @@ it('um clique num núcleo vira um polígono que acompanha a borda dele', () => {
 });
 
 it('dois núcleos encostados: uma marcação existente no vizinho impede que eles se fundam', () => {
-  const img = imagem(200, 120, [{ cx: 70, cy: 60, r: 30, cor: AZUL }, { cx: 128, cy: 60, r: 30, cor: AZUL }]);
+  const img = imagem(300, 200, [{ cx: 70, cy: 60, r: 30, cor: AZUL }, { cx: 128, cy: 60, r: 30, cor: AZUL }]);
   const semAjuda = segmentAt(img, 70, 60, { tolerance: 40 });
   const comAjuda = segmentAt(img, 70, 60, { tolerance: 40, blockers: [{ x: 128, y: 60 }] });
   expect(semAjuda.ok && comAjuda.ok).toBe(true);
   if (!semAjuda.ok || !comAjuda.ok) return;
-  expect(Math.max(...semAjuda.polygon.map((p) => p.x))).toBeGreaterThan(70); // engoliu o vizinho (vai além de 140 px)
-  expect(Math.max(...comAjuda.polygon.map((p) => p.x))).toBeLessThan(66); // parou antes do centro do vizinho
+  expect(Math.max(...semAjuda.polygon.map((p) => p.x))).toBeGreaterThan(50); // engoliu o vizinho (borda em 158 px = 52,7%)
+  expect(Math.max(...comAjuda.polygon.map((p) => p.x))).toBeLessThan(35); // parou no meio, perto de 99 px = 33%
 });
 
 it('clique no fundo, que se espalha pela imagem toda, é recusado com explicação', () => {
