@@ -199,3 +199,27 @@ begin
     -- RF-18: a mesma pré-anotação para todos, só enquanto não existe versão própria
     'pre_annotation', case when v_a.current_version = 0 then coalesce(v_a.pre_annotation, '[]'::jsonb) end);
 end $$;
+
+-- Atribuir o lote inteiro pula as imagens retiradas.
+create or replace function public.assign_evaluators_to_batch(p_batch_id uuid, p_evaluator_ids uuid[], p_device text default null)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_project uuid;
+  v_images  uuid[];
+begin
+  select b.project_id into v_project from public.batches b where b.id = p_batch_id;
+  if v_project is null or not private.manages_project(v_project) then
+    perform private.write_audit('ACESSO_NEGADO', 'security', 'batch', p_batch_id,
+      p_details => jsonb_build_object('rpc', 'assign_evaluators_to_batch'), p_device => p_device);
+    return jsonb_build_object('ok', false, 'error', 'NOT_FOUND');
+  end if;
+  v_images := array(select i.id from public.images i
+                    where i.batch_id = p_batch_id and i.status in ('nao_atribuida', 'aguardando_analises')
+                      and i.withdrawn_at is null  -- imagem retirada não entra na atribuição do lote
+                    order by i.sequence_number);
+  if cardinality(v_images) = 0 then
+    return jsonb_build_object('ok', true, 'created', 0, 'skipped', 0);
+  end if;
+  return public.assign_evaluators(v_images, p_evaluator_ids, p_device);
+end $$;
