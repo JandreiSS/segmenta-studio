@@ -24,6 +24,8 @@ export default function AppLayout() {
   const markActivity = useIdleLogout();
 
   if (!user) return <Redirect href="/login" />;
+  // RF-04: senha provisória — nada abre antes da troca (o banco também trava os dados).
+  if (user.mustChangePassword) return <Redirect href="/trocar-senha" />;
 
   const sectionRole = SECTION_ROLE[segments[1] ?? ''];
   if (sectionRole && (!user.roles.includes(sectionRole) || sectionRole !== activeRole)) {

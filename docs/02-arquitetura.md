@@ -690,6 +690,7 @@ Não há rotas REST próprias. O app usa as tabelas e views pelo PostgREST (semp
 | `auth-resend-2fa` | Sessão sem 2FA | Reenvia o código, respeitando o limite de códigos por 15 min | RF-02 |
 | `admin-create-user` | Admin | Cria a conta com papéis e envia o link para a pessoa definir a senha | RF-04, RF-07 |
 | `r2-upload-url` | Gestor | Confere lote e duplicidade e devolve a URL de PUT, assinada com o tamanho, o tipo e o SHA-256 do arquivo (R-11). Com `quarantine: true`, a URL aponta para a quarentena (R-12) | RF-08, RF-11 |
+| `admin-create-user` (modo senha), `admin-reset-password`, `auth-change-password` | Admin; a própria pessoa | Senha provisória gerada no servidor e devolvida uma vez; a conta fica com `must_change_password` e o banco não libera dados até a troca, que confere a senha provisória (RF-04) | RF-04 |
 | `r2-confirm-upload` | Gestor | Baixa o arquivo da quarentena, confere hash, formato, dimensões e metadados; recusa e apaga, ou grava em `projects/` e registra (R-12) | RF-08, RF-11, RNF-07 |
 | `r2-download-url` | Quem pode ver a imagem | Lê a versão com o JWT do usuário (RLS) e devolve URLs de GET de 5 min | RF-28, RNF-06 |
 

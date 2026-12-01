@@ -280,6 +280,8 @@ export interface MySession {
   last_login_at?: string | null;
   two_factor_required?: boolean;
   two_factor_verified?: boolean;
+  /** Senha provisória ainda não trocada (RF-04). */
+  must_change_password?: boolean;
 }
 
 export interface LabelInfo {

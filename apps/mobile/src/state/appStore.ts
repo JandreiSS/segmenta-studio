@@ -48,6 +48,7 @@ import type {
   User,
   UserRole,
 } from '@/types';
+import { demoTempPassword, passwordProblem } from '@/utils/password';
 import { countByClass, DEFAULT_LABELS, keyFromName, MAX_ACTIVE_LABELS, type ProjectLabel } from '@/utils/classes';
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -184,7 +185,12 @@ interface AppState {
   assignEvaluators: (imageIds: string[], evaluatorIds: string[]) => Promise<Result<{ created: number }>>;
 
   // Admin (RF-04, RF-06, RF-07, RF-09)
-  createUser: (data: { name: string; email: string; institution?: string; roles: UserRole[] }) => Promise<Result>;
+  /** RF-04: 'senha' gera a senha provisória (devolvida uma vez); 'convite' manda o link por e-mail. */
+  createUser: (data: { name: string; email: string; institution?: string; roles: UserRole[] }, modo?: 'senha' | 'convite') => Promise<Result<{ tempPassword?: string }>>;
+  /** RF-04: o admin gera uma nova senha provisória para outra pessoa. */
+  resetUserPassword: (userId: string) => Promise<Result<{ tempPassword: string }>>;
+  /** RF-04: a pessoa troca a senha provisória no primeiro login. */
+  changeMyPassword: (current: string, next: string) => Promise<Result<{ role: UserRole }>>;
   toggleUserActive: (userId: string) => Promise<Result>;
   updateUserRoles: (userId: string, roles: UserRole[]) => Promise<Result>;
   createProject: (name: string, description: string, managerId: string, requestId: string) => Promise<Result>;
@@ -447,6 +453,11 @@ export const useAppStore = create<AppState>()((set, get) => {
           const { data, error } = await supabase.auth.setSession({ access_token: res.access_token, refresh_token: res.refresh_token });
           if (error || !data.user) return { ok: false, error: 'Não foi possível iniciar a sessão.' };
           set({ pendingUserId: data.user.id });
+          // RF-04: senha provisória — entra, mas a tela "Crie sua senha" segura o resto (o banco também).
+          if (!res.two_factor_required && (await repo.loadMySession()).must_change_password) {
+            const done = await finishLogin();
+            return done.ok ? { ok: true, twoFactorRequired: false, role: done.role } : done;
+          }
           if (!res.two_factor_required) {
             await rpc('register_login', { p_device: deviceLabel() });
             const done = await finishLogin();
@@ -741,15 +752,18 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     // --- Admin ----------------------------------------------------------------------
-    createUser: async ({ name, email, institution, roles }) => {
+    createUser: async ({ name, email, institution, roles }, modo = 'senha') => {
       if (!name.trim() || !email.trim()) return { ok: false, error: 'Nome e e-mail são obrigatórios.' };
       if (!roles.length) return { ok: false, error: 'O usuário deve possuir pelo menos um papel atribuído.' };
       if (get().users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) {
         return { ok: false, error: 'Já existe um usuário com este e-mail.' };
       }
       if (real) {
-        // Edge Function com o service_role: cria a conta sem senha e envia o link para o usuário criar a dele.
-        return remote(() => invokeFunction('admin-create-user', { name: name.trim(), email: email.trim(), institution, roles: toDbRoles(roles) }));
+        // Edge Function com o service_role: senha provisória (devolvida uma vez) ou convite por e-mail.
+        return remote(async () => {
+          const res = await repo.createUserAccount({ name: name.trim(), email: email.trim(), institution, roles: toDbRoles(roles) }, modo);
+          return { tempPassword: res.temp_password };
+        });
       }
       const user: User = {
         id: newId('usr'),
@@ -759,10 +773,46 @@ export const useAppStore = create<AppState>()((set, get) => {
         roles,
         isActive: true,
         createdAt: new Date().toISOString(),
+        mustChangePassword: modo === 'senha',
       };
       set((s) => ({ users: [...s.users, user] }));
-      get().addAuditLog('USUARIO_CRIADO', 'user_management', `${user.name} · papéis: ${roles.join(', ')}. Convite enviado por e-mail.`);
-      return { ok: true };
+      get().addAuditLog('USUARIO_CRIADO', 'user_management', `${user.name} · papéis: ${roles.join(', ')}. ${modo === 'senha' ? 'Senha provisória gerada.' : 'Convite enviado por e-mail.'}`);
+      return { ok: true, tempPassword: modo === 'senha' ? demoTempPassword() : undefined };
+    },
+    resetUserPassword: async (userId) => {
+      if (userId === me()?.id) return { ok: false, error: 'Use a troca de senha da sua própria conta.' };
+      if (real) {
+        return remote(async () => {
+          const res = await repo.resetUserPassword(userId);
+          return { tempPassword: res.temp_password };
+        });
+      }
+      const target = get().users.find((u) => u.id === userId);
+      if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+      set((s) => ({ users: s.users.map((u) => (u.id === userId ? { ...u, mustChangePassword: true } : u)) }));
+      get().addAuditLog('SENHA_PROVISORIA_GERADA', 'user_management', target.email);
+      return { ok: true, tempPassword: demoTempPassword() };
+    },
+    changeMyPassword: async (current, next) => {
+      const problem = passwordProblem(next);
+      if (problem) return { ok: false, error: problem };
+      if (next === current) return { ok: false, error: 'A senha nova precisa ser diferente da provisória.' };
+      const user = me();
+      if (!user) return { ok: false, error: 'Sessão expirada. Entre novamente.' };
+      if (real) {
+        try {
+          await repo.changeMyPassword(current, next);
+          const session = await repo.loadMySession();
+          if (!session.two_factor_required) await rpc('register_login', { p_device: deviceLabel() });
+          return await finishLogin();
+        } catch (e) {
+          return { ok: false, error: errorText(e) };
+        }
+      }
+      const updated = { ...user, mustChangePassword: false };
+      set((s) => ({ currentUser: updated, users: s.users.map((u) => (u.id === user.id ? updated : u)) }));
+      get().addAuditLog('SENHA_PROVISORIA_TROCADA', 'user_management', user.email);
+      return { ok: true, role: get().activeRole };
     },
     toggleUserActive: async (userId) => {
       if (userId === me()?.id) return { ok: false, error: 'Você não pode desativar a própria conta.' };

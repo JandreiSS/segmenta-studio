@@ -40,6 +40,7 @@ export function toUser(p: DbProfile): User {
     institution: p.institution ?? undefined,
     createdAt: p.created_at,
     lastLogin: p.last_login_at ?? undefined,
+    mustChangePassword: p.must_change_password ?? false,
   };
 }
 

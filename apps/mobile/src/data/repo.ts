@@ -18,7 +18,7 @@ import {
 } from '@/data/mappers';
 import { getSignedImageUrls } from '@/services/cloudflare';
 import { deviceLabel } from '@/services/device';
-import { ApiError, rpc, supabase } from '@/services/supabase';
+import { ApiError, invokeFunction, rpc, supabase } from '@/services/supabase';
 import { keyFromName, type ProjectLabel } from '@/utils/classes';
 import type {
   AnalysisVersion,
@@ -580,6 +580,18 @@ export function lastTwoFinalizations(history: import('@/types').AnalysisVersion[
   const finals = history.filter((v) => v.kind === 'finalizacao').sort((a, b) => b.versionNumber - a.versionNumber);
   return finals.length >= 2 ? [finals[1], finals[0]] : null;
 }
+
+// --- Cadastro e senha (RF-04) -------------------------------------------------------------
+
+/** Cadastro pelo admin: 'senha' devolve a senha provisória UMA vez; 'convite' manda o link por e-mail. */
+export const createUserAccount = (data: { name: string; email: string; institution?: string; roles: string[] }, modo: 'senha' | 'convite') =>
+  invokeFunction<{ ok: boolean; user_id: string; invite_sent: boolean; temp_password?: string }>('admin-create-user', { ...data, modo });
+
+export const resetUserPassword = (userId: string) =>
+  invokeFunction<{ ok: boolean; temp_password: string }>('admin-reset-password', { user_id: userId });
+
+export const changeMyPassword = (current: string, next: string) =>
+  invokeFunction<{ ok: boolean }>('auth-change-password', { current_password: current, new_password: next });
 
 // --- Meus dados (R-21) -------------------------------------------------------------------
 

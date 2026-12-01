@@ -15,6 +15,8 @@ export interface User {
   institution?: string;
   createdAt: string;
   lastLogin?: string;
+  /** Senha provisória: precisa trocar no primeiro login (RF-04). */
+  mustChangePassword?: boolean;
 }
 
 export type MarkType = 'point' | 'box' | 'polygon';
