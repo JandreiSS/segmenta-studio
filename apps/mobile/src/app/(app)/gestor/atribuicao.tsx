@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react-native';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -9,14 +10,16 @@ import { Grid } from '@/components/ui/Grid';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
+import { teamOf } from '@/data/repo';
 import { useAppStore } from '@/state/appStore';
 import { useSubmitOnce } from '@/utils/submitGuard';
 
-// Atribuição de avaliadores (RF-10, RF-29, RN-07).
+// Atribuição de avaliadores (RF-10, RF-29, RN-07, RN-12: só a equipe do projeto).
 export default function AssignmentScreen() {
   const { project, batches, images } = useManagerScope();
   const user = useAppStore((s) => s.currentUser);
   const users = useAppStore((s) => s.users);
+  const members = useAppStore((s) => s.projectMembers);
   const assignEvaluators = useAppStore((s) => s.assignEvaluators);
   const showToast = useAppStore((s) => s.showToast);
 
@@ -29,8 +32,10 @@ export default function AssignmentScreen() {
   const image = images.find((i) => i.id === imageId) ?? images[0];
   const limit = target === 'batch' ? (batch?.evaluatorsPerImage ?? 0) : (image?.requiredEvaluatorsCount ?? 0);
   const targetImages = target === 'batch' ? images.filter((i) => i.batchId === batch?.id && i.status !== 'validada') : image ? [image] : [];
-  const alreadyAssigned = Array.from(new Set(targetImages.flatMap((i) => i.assignedEvaluatorIds)));
-  const evaluators = users.filter((u) => u.roles.includes('Avaliador') && u.isActive);
+  const team = teamOf(members, project?.id, 'Avaliador');
+  // Quem saiu da equipe não ocupa a vaga da análise não finalizada (R-27); o banco confere o resto.
+  const alreadyAssigned = Array.from(new Set(targetImages.flatMap((i) => i.assignedEvaluatorIds))).filter((id) => team.includes(id));
+  const evaluators = users.filter((u) => u.roles.includes('Avaliador') && u.isActive && team.includes(u.id));
   const managerId = project?.managerId;
 
   const toggle = (id: string) => {
@@ -129,7 +134,13 @@ export default function AssignmentScreen() {
         )}
 
         <View className="gap-2">
-          <Label optional="um ou mais">Avaliadores ativos</Label>
+          <Label optional="um ou mais">Avaliadores da equipe</Label>
+          {!evaluators.length ? (
+            <Callout tone="info" icon={AlertTriangle}>
+              Nenhum avaliador na equipe deste projeto. Inclua pessoas na tela{' '}
+              <Link href="/gestor/equipe" className="font-sans-semibold text-primary">Equipe</Link>.
+            </Callout>
+          ) : null}
           <Grid cols={{ base: 1, md: 2 }} gap={12}>
             {evaluators.map((ev) => {
               const isManager = ev.id === user?.id || ev.id === managerId;

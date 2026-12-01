@@ -135,6 +135,15 @@ export interface AuditLog {
   details?: string;
 }
 
+/** R-27: quem está (ou esteve) na equipe do projeto. removedAt = retirado (nada é apagado). */
+export interface ProjectMember {
+  projectId: string;
+  profileId: string;
+  role: 'Avaliador' | 'Validador';
+  addedAt: string;
+  removedAt: string | null;
+}
+
 export interface Project {
   id: string;
   name: string;

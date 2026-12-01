@@ -35,6 +35,7 @@ import { clearAllDrafts } from '@/storage/drafts';
 import { ImageFormatError, sanitizeImage } from '@/utils/imageMetadata';
 import { env } from '@/config/env';
 import type {
+  ProjectMember,
   AnalysisVersion,
   AnnotationMark,
   AuditLog,
@@ -190,9 +191,29 @@ interface AppState {
   createProject: (name: string, description: string, managerId: string, requestId: string) => Promise<Result>;
   /** R-25: o admin edita o projeto e troca o gestor. */
   updateProject: (projectId: string, patch: repo.ProjectPatch) => Promise<Result>;
+  /** R-27: equipe do projeto (gestor). */
+  projectMembers: ProjectMember[];
+  addProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result>;
+  removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Demonstração: cada projeto começa com quem já avalia nele e com os validadores ativos (R-27). */
+function demoMembers(): ProjectMember[] {
+  const now = new Date().toISOString();
+  const projectOfImage = (imageId: string) =>
+    INITIAL_BATCHES.find((b) => b.id === INITIAL_IMAGES.find((i) => i.id === imageId)?.batchId)?.projectId;
+  const list: ProjectMember[] = [];
+  for (const p of INITIAL_PROJECTS) {
+    const evaluators = new Set(INITIAL_ANALYSES.filter((a) => projectOfImage(a.imageId) === p.id).map((a) => a.evaluatorId));
+    for (const id of evaluators) list.push({ projectId: p.id, profileId: id, role: 'Avaliador', addedAt: now, removedAt: null });
+    for (const u of INITIAL_USERS.filter((x) => x.isActive && x.roles.includes('Validador') && x.id !== p.managerId)) {
+      list.push({ projectId: p.id, profileId: u.id, role: 'Validador', addedAt: now, removedAt: null });
+    }
+  }
+  return list;
+}
 
 export const useAppStore = create<AppState>()((set, get) => {
   const me = () => get().currentUser;
@@ -288,7 +309,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     return { ok: true, role };
   };
 
-  const emptyData = { users: [], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationIndices: {}, imageVersions: {} };
+  const emptyData = { users: [], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationIndices: {}, imageVersions: {}, projectMembers: [] };
 
   /** Modo real: executa a ação no banco, recarrega os dados e traduz erros em { ok: false }. */
   const remote = async <T extends object = object>(fn: () => Promise<T | { ok: false; error?: string } | void>): Promise<Result<T>> => {
@@ -318,6 +339,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     images: real ? [] : INITIAL_IMAGES,
     analyses: real ? [] : INITIAL_ANALYSES,
     auditLogs: real ? [] : INITIAL_AUDIT_LOGS,
+    projectMembers: real ? [] : demoMembers(),
     imageHashes: {},
     validationIndices: {},
     imageVersions: {},
@@ -772,6 +794,44 @@ export const useAppStore = create<AppState>()((set, get) => {
       set((s) => ({ projects: [...s.projects, project] }));
       get().addAuditLog('PROJETO_CRIADO', 'batch', `${project.name} · gestor: ${manager.name}.`);
       return { ok: true };
+    },
+    addProjectMember: async (projectId, profileId, role) => {
+      if (real) {
+        return remote(async () => {
+          const res = await repo.addProjectMember(projectId, profileId, role);
+          return res.ok ? undefined : { ok: false as const, error: res.error };
+        });
+      }
+      const project = get().projects.find((p) => p.id === projectId);
+      const person = get().users.find((u) => u.id === profileId);
+      if (!project || !person) return { ok: false, error: 'Acesso negado ou registro inexistente.' };
+      if (!person.isActive || !person.roles.includes(role)) return { ok: false, error: `A pessoa precisa estar ativa e ter o papel ${role}.` };
+      if (project.managerId === profileId) return { ok: false, error: 'RN-07: o gestor do projeto não entra na equipe dele (protocolo duplo-cego).' };
+      if (repo.teamOf(get().projectMembers, projectId, role).includes(profileId)) return { ok: true };
+      set((s) => ({ projectMembers: [...s.projectMembers, { projectId, profileId, role, addedAt: new Date().toISOString(), removedAt: null }] }));
+      get().addAuditLog('EQUIPE_INCLUSAO', 'batch', `${person.name} entrou na equipe de ${project.name} como ${role}.`);
+      return { ok: true };
+    },
+    removeProjectMember: async (projectId, profileId, role) => {
+      if (real) {
+        return remote<{ suspended: number }>(async () => {
+          const res = await repo.removeProjectMember(projectId, profileId, role);
+          return res.ok ? { suspended: res.suspended ?? 0 } : { ok: false as const, error: res.error };
+        });
+      }
+      const project = get().projects.find((p) => p.id === projectId);
+      const person = get().users.find((u) => u.id === profileId);
+      const imageIds = new Set(get().images.filter((i) => get().batches.some((b) => b.id === i.batchId && b.projectId === projectId)).map((i) => i.id));
+      const suspended = role === 'Avaliador'
+        ? get().analyses.filter((a) => a.evaluatorId === profileId && imageIds.has(a.imageId) && a.status !== 'finalizada').length
+        : 0;
+      const now = new Date().toISOString();
+      set((s) => ({
+        projectMembers: s.projectMembers.map((m) =>
+          m.projectId === projectId && m.profileId === profileId && m.role === role && !m.removedAt ? { ...m, removedAt: now } : m),
+      }));
+      get().addAuditLog('EQUIPE_RETIRADA', 'batch', `${person?.name ?? 'Pessoa'} saiu da equipe de ${project?.name ?? 'projeto'} (${role}).`);
+      return { ok: true, suspended };
     },
     updateProject: async (projectId, patch) => {
       const project = get().projects.find((p) => p.id === projectId);

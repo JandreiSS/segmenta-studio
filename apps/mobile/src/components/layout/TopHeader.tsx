@@ -66,6 +66,7 @@ function navFor(
       return [
         { label: 'Progresso', href: '/gestor', active: pathname === '/gestor' },
         { label: 'Lotes', href: '/gestor/lotes', active: pathname.startsWith('/gestor/lotes') },
+        { label: 'Equipe', href: '/gestor/equipe', active: pathname.startsWith('/gestor/equipe') },
         { label: 'Atribuição', href: '/gestor/atribuicao', active: pathname.startsWith('/gestor/atribuicao') },
         { label: 'Análises', href: '/gestor/exportacao', active: pathname.startsWith('/gestor/exportacao') },
         { label: 'Auditoria', href: '/gestor/auditoria', active: pathname.startsWith('/gestor/auditoria') },

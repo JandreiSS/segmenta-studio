@@ -66,7 +66,8 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | R-20, R-21 | Aceite do aviso de privacidade; exportação dos próprios dados e anonimização | |
 | ~~R-28~~ | Feito em 30/11 (partes 1 e 2): o autosave guarda só um rascunho (no aparelho e no servidor, sem versão nem log); versão só no "Salvar". Migração `20261130130000` | Concluída |
 | ~~R-25~~ | Feito em 30/11: o admin edita o projeto e troca o gestor (tela Projetos > Editar). O banco já aplicava as regras; agora há testes (`99-editar-projeto`) | Concluída |
-| R-24, R-27, R-29, R-30 | Classes por projeto, equipe do projeto, comparar versões, reavaliação | Funcionalidades de produto |
+| R-27 | Partes 1 e 2 feitas em 30/11: equipe do projeto no banco (só a equipe recebe imagens e valida; retirar não apaga nada; vaga liberada para substituto) e tela **Equipe** do gestor. Falta a **parte 3**: no fechamento, a gestão decide com justificativa se a análise de quem saiu conta para o resultado | Parte 3 pendente |
+| R-24, R-29, R-30 | Classes por projeto, comparar versões, reavaliação | Funcionalidades de produto |
 | R-08 | Tipos do banco gerados pelo `supabase gen types` e conferidos no CI | |
 | R-09 | Fechamento da validação só com contagens | **Bloqueada**: ver o 06 |
 | R-07 | Mover `apps/mobile` → `frontend/` e `supabase/` → `backend/supabase/` | Só no fim, num momento sem PRs abertos |

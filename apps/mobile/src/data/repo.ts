@@ -37,6 +37,7 @@ import type {
   MySession,
   OpenAnalysisResult,
   Project,
+  ProjectMember,
   RpcFailure,
   SaveVersionResult,
   User,
@@ -61,6 +62,8 @@ export interface RoleData {
   auditLogs: AuditLog[];
   validationIndices: Record<string, number[]>;
   imageVersions: Record<string, string>; // imageId → imageVersionId
+  /** R-27: equipes dos projetos (só o gestor carrega). */
+  projectMembers?: ProjectMember[];
 }
 
 interface VersionRow {
@@ -89,16 +92,11 @@ export async function loadProfile(id: string): Promise<User | null> {
 // --- Leitura por papel ----------------------------------------------------------------
 
 export async function loadRoleData(role: UserRole, me: User): Promise<RoleData> {
-  switch (role) {
-    case 'Avaliador':
-      return loadEvaluator(me);
-    case 'Validador':
-      return loadValidator(me);
-    case 'Gestor':
-      return loadManager(me);
-    case 'Admin':
-      return loadAdmin(me);
-  }
+  const data = await (role === 'Avaliador' ? loadEvaluator(me)
+    : role === 'Validador' ? loadValidator(me)
+    : role === 'Gestor' ? loadManager(me)
+    : loadAdmin(me));
+  return { ...data, projectMembers: data.projectMembers ?? [] };
 }
 
 async function loadEvaluator(me: User): Promise<RoleData> {
@@ -195,7 +193,7 @@ async function loadManager(me: User): Promise<RoleData> {
   const pids = projects.map((p) => p.id);
   if (!pids.length) return { users: [me], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationIndices: {}, imageVersions: {} };
 
-  const [batches, images, versions, analysisRows, consensus, profiles, logs] = await Promise.all([
+  const [batches, images, versions, analysisRows, consensus, profiles, logs, memberRows, candidates] = await Promise.all([
     rows<DbBatch>(supabase.from('batches').select('*').in('project_id', pids).order('created_at', { ascending: false })),
     rows<DbImage>(supabase.from('images').select('*').in('project_id', pids).order('code')),
     rows<VersionRow>(supabase.from('image_versions').select('id, image_id, version_number, width_px, height_px, images!inner(project_id)').in('images.project_id', pids)),
@@ -203,8 +201,16 @@ async function loadManager(me: User): Promise<RoleData> {
     rows<DbConsensusResult>(supabase.from('consensus_results').select('*, images!inner(project_id)').in('images.project_id', pids)),
     rows<DbProfile>(supabase.from('profiles').select('*').order('name')),
     rows<DbAuditLog>(supabase.from('audit_logs').select('*').in('project_id', pids).order('id', { ascending: false }).limit(AUDIT_LIMIT)),
+    rows<DbProjectMember>(supabase.from('project_members').select('*').in('project_id', pids).order('added_at')),
+    rpc<TeamCandidate[]>('team_candidates').catch(() => [] as TeamCandidate[]),
   ]);
   const users = profiles.map(toUser);
+  // R-27: candidatos à equipe (um validador novo não aparece pelo RLS de profiles).
+  for (const c of candidates ?? []) {
+    if (!users.some((u) => u.id === c.id)) {
+      users.push({ id: c.id, name: c.name, email: c.email, roles: c.roles.map((r) => (r === 'avaliador' ? 'Avaliador' : 'Validador')), isActive: true, createdAt: '' });
+    }
+  }
   if (!users.some((u) => u.id === me.id)) users.push(me);
   const latest = latestVersions(versions);
   const urls = await getSignedImageUrls(Object.values(latest).map((v) => v.id));
@@ -226,6 +232,7 @@ async function loadManager(me: User): Promise<RoleData> {
 
   return {
     users,
+    projectMembers: memberRows.map(toMember),
     projects: projects.map((p) => toProject(p, users, batches.filter((b) => b.project_id === p.id).length)),
     batches: batches.map((b) => {
       const imgs = mappedImages.filter((i) => i.batchId === b.id);
@@ -403,6 +410,47 @@ export async function createProject(name: string, description: string, managerId
   const { error } = await supabase.from('projects').upsert({ code, name, description, manager_id: managerId, request_id: requestId }, ONCE);
   if (error) throw new ApiError(error.message, error.code);
 }
+
+// --- Equipe do projeto (R-27) ---------------------------------------------------------
+
+interface DbProjectMember {
+  project_id: string;
+  profile_id: string;
+  role: 'avaliador' | 'validador';
+  added_at: string;
+  removed_at: string | null;
+}
+
+interface TeamCandidate {
+  id: string;
+  name: string;
+  email: string;
+  roles: ('avaliador' | 'validador')[];
+}
+
+const toMember = (m: DbProjectMember): ProjectMember => ({
+  projectId: m.project_id,
+  profileId: m.profile_id,
+  role: m.role === 'avaliador' ? 'Avaliador' : 'Validador',
+  addedAt: m.added_at,
+  removedAt: m.removed_at,
+});
+
+/** Quem está na equipe agora, no projeto e no papel pedidos. */
+export const teamOf = (members: ProjectMember[], projectId: string | null | undefined, role: ProjectMember['role']) =>
+  members.filter((m) => m.projectId === projectId && m.role === role && !m.removedAt).map((m) => m.profileId);
+
+const roleToDb = (role: ProjectMember['role']) => (role === 'Avaliador' ? 'avaliador' : 'validador');
+
+export const addProjectMember = (projectId: string, profileId: string, role: ProjectMember['role']) =>
+  rpc<{ ok: boolean; error?: string; already?: boolean }>('add_project_member', {
+    p_project_id: projectId, p_profile_id: profileId, p_role: roleToDb(role), p_device: deviceLabel(),
+  });
+
+export const removeProjectMember = (projectId: string, profileId: string, role: ProjectMember['role']) =>
+  rpc<{ ok: boolean; error?: string; suspended?: number }>('remove_project_member', {
+    p_project_id: projectId, p_profile_id: profileId, p_role: roleToDb(role), p_device: deviceLabel(),
+  });
 
 export interface ProjectPatch {
   name?: string;
