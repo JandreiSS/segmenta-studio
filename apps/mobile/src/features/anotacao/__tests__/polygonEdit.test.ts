@@ -1,6 +1,6 @@
 // Edição manual dos vértices de um polígono (segmentação, fase 1): achar o vértice ou o
 // ponto do meio de uma borda tocado, mover, inserir e remover vértices.
-import { insertVertex, moveVertex, pickHandle, polygonCenter, removeVertex } from '../polygonEdit';
+import { dropVertex, insertVertex, moveVertex, pickHandle, polygonCenter, removeVertex, simplifyPolygon } from '../polygonEdit';
 
 const QUADRADO = [{ x: 10, y: 10 }, { x: 30, y: 10 }, { x: 30, y: 30 }, { x: 10, y: 30 }];
 // Tela 1000x1000 mostrando a imagem inteira: 1% = 10 px.
@@ -29,4 +29,17 @@ it('remover um vértice respeita o mínimo de 3', () => {
 
 it('o centro do polígono é a média dos vértices', () => {
   expect(polygonCenter(QUADRADO)).toEqual({ x: 20, y: 20 });
+});
+
+it('soltar um vértice em cima do vizinho junta os dois', () => {
+  const junto = dropVertex(QUADRADO, 1, { x: 30.5, y: 29.6 }, toScreen, 10); // perto do vértice 2 (30,30)
+  expect(junto).toHaveLength(3);
+  expect(junto[1]).toEqual({ x: 30, y: 30 });
+  expect(dropVertex(QUADRADO, 1, { x: 35, y: 12 }, toScreen, 10)[1]).toEqual({ x: 35, y: 12 }); // longe: só move
+});
+
+it('simplificar tira vértices quase alinhados e mantém a forma', () => {
+  const amontoado = [{ x: 10, y: 10 }, { x: 15, y: 10.1 }, { x: 20, y: 9.9 }, { x: 30, y: 10 }, { x: 30, y: 30 }, { x: 10, y: 30 }];
+  expect(simplifyPolygon(amontoado).map((p) => [p.x, p.y])).toEqual([[10, 10], [30, 10], [30, 30], [10, 30]]);
+  expect(simplifyPolygon(QUADRADO.slice(0, 3))).toHaveLength(3); // nunca menos de 3
 });

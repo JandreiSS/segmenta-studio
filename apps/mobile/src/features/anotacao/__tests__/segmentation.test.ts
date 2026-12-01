@@ -58,3 +58,18 @@ it('clique fora da imagem é recusado', () => {
   const img = imagem(50, 50, []);
   expect(segmentAt(img, 80, 10, { tolerance: 40 })).toEqual({ ok: false, reason: 'fora' });
 });
+
+it('limite pelo tamanho do núcleo: região muito maior que o esperado é recusada (vazou para a lâmina)', () => {
+  const img = imagem(200, 200, [{ cx: 100, cy: 100, r: 40, cor: AZUL }]); // ~5.000 px
+  expect(segmentAt(img, 100, 100, { tolerance: 40, maxAreaPx: 1500 })).toEqual({ ok: false, reason: 'grande' });
+  expect(segmentAt(img, 100, 100, { tolerance: 40, maxAreaPx: 8000 }).ok).toBe(true);
+});
+
+it('duas células ligadas por uma faixa estreita: fica só a do clique (corta o pescoço)', () => {
+  const img = imagem(240, 120, [{ cx: 60, cy: 60, r: 28, cor: AZUL }, { cx: 180, cy: 60, r: 28, cor: AZUL }]);
+  for (let x = 85; x <= 155; x++) for (let y = 59; y <= 61; y++) img.data.set([...AZUL, 255], (y * 240 + x) * 4); // ponte de 3 px
+  const r = segmentAt(img, 60, 60, { tolerance: 40 });
+  expect(r.ok).toBe(true);
+  if (!r.ok) return;
+  expect(Math.max(...r.polygon.map((p) => p.x))).toBeLessThan(40); // não passou da ponte (célula vai até 88 px = 36,7%)
+});
