@@ -190,6 +190,8 @@ O que mora em cada pasta, e onde mexer para alterar cada coisa, está em [02 · 
 | [04 · Guia de configuração](docs/04-guia-de-configuracao.md) | Como ligar o modo real: Supabase, Cloudflare R2, e-mail do código 2FA, Edge Functions e o app |
 | [05 · Plano de refatoração](docs/05-plano-de-refatoracao.md) | O que muda depois do MVP e em que ordem: diagnóstico de segurança e LGPD, testes primeiro, separação entre frontend e backend, e o teste de cada tarefa |
 | [06 · Plano de execução](docs/06-plano-de-execucao.md) | Em que ordem a refatoração acontece: regras de negócio consolidadas, frentes de trabalho, ondas até o Laboratório, linha de corte e o que depende de autorização |
+| [07 · Privacidade e LGPD](docs/07-privacidade-lgpd.md) | Que dado pessoal o sistema guarda, onde e para quê; base legal, operadores, riscos (RIPD) e as perguntas sobre prazos de retenção que dependem do professor |
+| [09 · Passagem](docs/09-passagem.md) | O que está pronto, o que falta implantar e como continuar a refatoração |
 
 **Para contribuir:** trabalhe na sua branch pessoal, atualizada com a `main`, escreva commits no padrão Conventional Commits e abra um pull request para a `main` com a documentação atualizada. As regras completas estão em [03 · Planejamento](docs/03-planejamento.md#4-estratégia-de-branches).
 

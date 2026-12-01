@@ -61,8 +61,8 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | R-17 | Log pseudonimizado: o log guarda só um identificador opaco; dados pessoais numa tabela separada que pode ser anonimizada | Grande e sensível: mexe na cadeia de hash do log. As falhas de login gravadas **antes** do R-18 ainda têm o e-mail em texto, e o log é imutável. Decidir em grupo como tratar |
 | ~~R-13~~ | Feito em 30/11: demonstração só com `EXPO_PUBLIC_DEMO=true`; sem configuração, tela de erro e build recusado | Concluída |
 | R-15 | CSP e cabeçalhos de segurança da versão web | Depende de onde a web vai ser hospedada |
-| R-16 | `docs/07-privacidade-lgpd.md` (registro das operações, RIPD, retenção, operadores) | Só documento; base para o R-19 |
-| R-19 | Retenção automática com `pg_cron` | Usa os prazos do R-16 |
+| ~~R-16~~ | Rascunho feito em 30/11: `docs/07-privacidade-lgpd.md`. Faltam os prazos (seção 5) e a base legal, que dependem do professor | Validar com o professor |
+| R-19 | Retenção automática com `pg_cron` | **Parada**: esperando os prazos do professor (docs/07, seção 5). Pesquisas podem exigir guardar dados por muito tempo |
 | R-20, R-21 | Aceite do aviso de privacidade; exportação dos próprios dados e anonimização | |
 | R-24, R-25, R-27 a R-30 | Classes por projeto, admin edita projeto, equipe do projeto, rascunho, comparar versões, reavaliação | Funcionalidades de produto |
 | R-08 | Tipos do banco gerados pelo `supabase gen types` e conferidos no CI | |

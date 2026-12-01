@@ -206,7 +206,7 @@ O app é cross-platform: uma base de código para web, Android e iOS, com o mesm
 
 ## 8. Privacidade e LGPD
 
-Que dado pessoal o app guarda, onde guarda e por quanto tempo:
+Que dado pessoal o app guarda, onde guarda e por quanto tempo. O inventário completo, os operadores, os riscos e as perguntas sobre prazos estão em [07 · Privacidade e LGPD](07-privacidade-lgpd.md) (R-16); os prazos abaixo ainda dependem da validação do professor.
 
 | Dado | De quem | Onde fica | Por quanto tempo | Observação |
 | --- | --- | --- | --- | --- |
