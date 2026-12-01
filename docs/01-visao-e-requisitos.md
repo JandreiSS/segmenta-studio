@@ -81,7 +81,7 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 
 | ID | Requisito | Fase | Critério de aceitação |
 | --- | --- | --- | --- |
-| RF-12 | Marcação por ponto; cada ponto recebe uma label (ex.: reagente, não reagente) | MVP | Um toque ou clique cria um ponto com a label ativa. O ponto aparece com a cor **e o símbolo** da label e é salvo em coordenadas de pixel da imagem original. No MVP as labels "reagente" e "não reagente" vêm do seed. |
+| RF-12 | Marcação por ponto; cada ponto recebe uma label (ex.: reagente, não reagente) | MVP | Um toque ou clique cria um ponto com a label ativa. O ponto aparece com a cor **e o símbolo** da label e é salvo em coordenadas de pixel da imagem original. No MVP as labels "reagente" e "não reagente" vêm do seed. (R-24) As classes são do projeto: o admin e o gestor criam, renomeiam, recolorem, trocam o símbolo, reordenam e desativam na tela Classes; os atalhos 1 a 9 seguem a ordem do projeto. |
 | RF-13 | Detecção por bounding box | MVP | Arrastar com a ferramenta caixa cria um retângulo com label, que pode ser movido, redimensionado e excluído e é exportado como `rectangle` no formato do Labelme. |
 | RF-14 | Segmentação por polígono | MVP | Toques ou cliques sucessivos criam vértices, e o polígono só fecha com 3 vértices ou mais. É exportado como `polygon` no formato do Labelme. |
 | RF-15 | Zoom, pan, desfazer/refazer, editar e excluir marcações; pinça e toque no mobile | MVP | Web: roda do mouse dá zoom e espaço + arrastar move. Celular: pinça dá zoom e dois dedos movem. Desfazer e refazer cobrem pelo menos as últimas 50 ações. Mover, trocar a label e excluir uma marcação funcionam nas três plataformas. |

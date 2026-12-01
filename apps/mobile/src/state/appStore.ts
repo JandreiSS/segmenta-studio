@@ -47,7 +47,7 @@ import type {
   User,
   UserRole,
 } from '@/types';
-import { countByClass, DEFAULT_LABELS, type ProjectLabel } from '@/utils/classes';
+import { countByClass, DEFAULT_LABELS, keyFromName, MAX_ACTIVE_LABELS, type ProjectLabel } from '@/utils/classes';
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -141,7 +141,7 @@ interface AppState {
   setActiveProjectId: (projectId: string) => void;
   setLastAnnotationImage: (imageId: string) => void;
   setLastComparisonImage: (imageId: string) => void;
-  addAuditLog: (action: string, category: AuditLog['category'], details?: string, imageId?: string, batchId?: string) => void;
+  addAuditLog: (action: string, category: AuditLog['category'], details?: string, imageId?: string, batchId?: string, extra?: { projectId?: string; highlight?: boolean }) => void;
 
   /** Recarrega os dados do papel ativo (modo real). */
   refresh: () => Promise<void>;
@@ -193,6 +193,8 @@ interface AppState {
   projectMembers: ProjectMember[];
   /** R-24: classes de cada projeto (gestor e admin). */
   labelsByProject: Record<string, ProjectLabel[]>;
+  createLabel: (projectId: string, data: { name: string; color: string; symbol: ProjectLabel['symbol'] }) => Promise<Result>;
+  updateLabel: (projectId: string, key: string, patch: repo.LabelPatch) => Promise<Result>;
   addProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result>;
   removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
   /** R-27: decisões da gestão sobre análises de quem saiu (só na demonstração; no modo real ficam no banco). */
@@ -391,7 +393,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     setLastAnnotationImage: (lastAnnotationImageId) => set({ lastAnnotationImageId }),
     setLastComparisonImage: (lastComparisonImageId) => set({ lastComparisonImageId }),
 
-    addAuditLog: (action, category, details, imageId, batchId) => {
+    addAuditLog: (action, category, details, imageId, batchId, extra) => {
       if (real) {
         // Ações críticas já são registradas pelas RPCs; aqui só as do próprio app.
         const projectId = action === 'EXPORTACAO' ? (get().activeProjectId ?? get().projects.find((p) => p.managerId === me()?.id)?.id) : undefined;
@@ -412,6 +414,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         device: deviceLabel(),
         imageId,
         batchId,
+        projectId: extra?.projectId,
+        highlight: extra?.highlight,
         details,
         hashSHA256: demoHash(previous + action + timestamp + (details ?? '')),
       };
@@ -840,6 +844,49 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       set((s) => ({ inclusionDecisions: { ...s.inclusionDecisions, [analysisId]: { include, justification: justification.trim(), at: new Date().toISOString() } } }));
       get().addAuditLog(include ? 'ANALISE_INCLUIDA_NO_RESULTADO' : 'ANALISE_EXCLUIDA_DO_RESULTADO', 'validation', justification.trim());
+      return { ok: true };
+    },
+    createLabel: async (projectId, data) => {
+      const list = get().labelsByProject[projectId] ?? DEFAULT_LABELS;
+      if (data.name.trim().length < 1 || data.name.trim().length > 80) return { ok: false, error: 'O nome da classe deve ter de 1 a 80 caracteres.' };
+      if (!/^#[0-9a-fA-F]{6}$/.test(data.color)) return { ok: false, error: 'Escolha uma cor válida.' };
+      if (list.filter((l) => l.isActive).length >= MAX_ACTIVE_LABELS) {
+        return { ok: false, error: `O projeto já tem ${MAX_ACTIVE_LABELS} classes ativas. Desative uma antes de criar outra.` };
+      }
+      if (list.some((l) => l.name.trim().toLowerCase() === data.name.trim().toLowerCase())) return { ok: false, error: 'Já existe uma classe com esse nome.' };
+      if (real) return remote(() => repo.createLabel(projectId, data, list));
+      const label: ProjectLabel = {
+        key: keyFromName(data.name, list.map((l) => l.key)), name: data.name.trim(), color: data.color, symbol: data.symbol,
+        isActive: true, sortOrder: Math.max(0, ...list.map((l) => l.sortOrder)) + 1,
+      };
+      set((s) => ({ labelsByProject: { ...s.labelsByProject, [projectId]: [...list, label] } }));
+      get().addAuditLog('CLASSE_CRIADA', 'batch', `Classe ${label.key} · Nome: ${label.name} · Cor: ${label.color}`, undefined, undefined, { projectId, highlight: true });
+      return { ok: true };
+    },
+    updateLabel: async (projectId, key, patch) => {
+      const list = get().labelsByProject[projectId] ?? DEFAULT_LABELS;
+      const old = list.find((l) => l.key === key);
+      if (!old) return { ok: false, error: 'Classe não encontrada.' };
+      if (patch.name !== undefined && (patch.name.trim().length < 1 || patch.name.trim().length > 80)) return { ok: false, error: 'O nome da classe deve ter de 1 a 80 caracteres.' };
+      if (patch.isActive && !old.isActive && list.filter((l) => l.isActive).length >= MAX_ACTIVE_LABELS) {
+        return { ok: false, error: `O projeto já tem ${MAX_ACTIVE_LABELS} classes ativas. Desative uma antes de reativar outra.` };
+      }
+      if (real) return remote(() => repo.updateLabel(projectId, key, patch));
+      const updated: ProjectLabel = {
+        ...old,
+        name: patch.name?.trim() ?? old.name, color: patch.color ?? old.color, symbol: patch.symbol ?? old.symbol,
+        isActive: patch.isActive ?? old.isActive, sortOrder: patch.sortOrder ?? old.sortOrder,
+      };
+      set((s) => ({ labelsByProject: { ...s.labelsByProject, [projectId]: list.map((l) => (l.key === key ? updated : l)) } }));
+      const changes = [
+        old.name !== updated.name && `Nome: ${old.name} → ${updated.name}`,
+        old.color !== updated.color && `Cor: ${old.color} → ${updated.color}`,
+        old.symbol !== updated.symbol && `Símbolo: ${old.symbol} → ${updated.symbol}`,
+      ].filter(Boolean);
+      if (changes.length) get().addAuditLog('CLASSE_ALTERADA', 'batch', [`Classe ${key}`, ...changes].join(' · '), undefined, undefined, { projectId, highlight: true });
+      if (old.isActive !== updated.isActive) {
+        get().addAuditLog(updated.isActive ? 'CLASSE_REATIVADA' : 'CLASSE_DESATIVADA', 'batch', `Classe ${key} · ${updated.name}`, undefined, undefined, { projectId, highlight: true });
+      }
       return { ok: true };
     },
     updateProject: async (projectId, patch) => {

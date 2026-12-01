@@ -127,8 +127,12 @@ export interface AuditLog {
   device: string;
   imageId?: string;
   batchId?: string;
+  /** Projeto do evento (eventos de projeto, como classes e equipe, não têm lote nem imagem). */
+  projectId?: string;
   hashSHA256: string;
   details?: string;
+  /** R-24: evento destacado no registro de atividades (mudanças de classe). */
+  highlight?: boolean;
 }
 
 /** R-27: quem está (ou esteve) na equipe do projeto. removedAt = retirado (nada é apagado). */

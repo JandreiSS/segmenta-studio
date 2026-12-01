@@ -19,7 +19,7 @@ import {
 import { getSignedImageUrls } from '@/services/cloudflare';
 import { deviceLabel } from '@/services/device';
 import { ApiError, rpc, supabase } from '@/services/supabase';
-import { type ProjectLabel } from '@/utils/classes';
+import { keyFromName, type ProjectLabel } from '@/utils/classes';
 import type {
   AnalysisVersion,
   AuditLog,
@@ -257,8 +257,10 @@ async function loadAdmin(me: User): Promise<RoleData> {
     rows<DbBatch>(supabase.from('batches').select('*')),
     rows<DbAuditLog>(supabase.from('audit_logs').select('*').order('id', { ascending: false }).limit(AUDIT_LIMIT)),
   ]);
+  const labelsByProject = await loadLabels(projects.map((p) => p.id)).catch(() => ({}));
   const users = profiles.map(toUser);
   return {
+    labelsByProject,
     users: users.length ? users : [me],
     projects: projects.map((p) => toProject(p, users, batches.filter((b) => b.project_id === p.id).length)),
     batches: batches.map((b) => toBatch(b, users, 0, 0)),
@@ -434,6 +436,44 @@ export async function loadLabels(projectIds: string[]): Promise<Record<string, P
     (byProject[l.project_id] ??= []).push({ key: l.key, name: l.name, color: l.color, symbol: l.symbol, isActive: l.is_active, sortOrder: l.sort_order });
   }
   return byProject;
+}
+
+/** R-24: cria uma classe; a chave nasce do nome e fica fixa (renomear não muda a chave). */
+export async function createLabel(
+  projectId: string,
+  data: { name: string; color: string; symbol: ProjectLabel['symbol'] },
+  existing: { key: string; sortOrder: number }[],
+) {
+  const { error } = await supabase.from('labels').insert({
+    project_id: projectId,
+    key: keyFromName(data.name, existing.map((l) => l.key)),
+    name: data.name.trim(),
+    color: data.color,
+    symbol: data.symbol,
+    sort_order: Math.max(0, ...existing.map((l) => l.sortOrder)) + 1,
+  });
+  if (error) throw new ApiError(error.message, error.code);
+}
+
+export interface LabelPatch {
+  name?: string;
+  color?: string;
+  symbol?: ProjectLabel['symbol'];
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+/** R-24: renomeia, recolore, troca o símbolo, reordena ou (des)ativa. O banco registra no log. */
+export async function updateLabel(projectId: string, key: string, patch: LabelPatch) {
+  const changes: Record<string, unknown> = {};
+  if (patch.name !== undefined) changes.name = patch.name.trim();
+  if (patch.color !== undefined) changes.color = patch.color;
+  if (patch.symbol !== undefined) changes.symbol = patch.symbol;
+  if (patch.isActive !== undefined) changes.is_active = patch.isActive;
+  if (patch.sortOrder !== undefined) changes.sort_order = patch.sortOrder;
+  const { data, error } = await supabase.from('labels').update(changes).eq('project_id', projectId).eq('key', key).select('key');
+  if (error) throw new ApiError(error.message, error.code);
+  if (!data?.length) throw new ApiError('Só o administrador e o gestor do projeto editam as classes.', '42501');
 }
 
 // --- Equipe do projeto (R-27) ---------------------------------------------------------

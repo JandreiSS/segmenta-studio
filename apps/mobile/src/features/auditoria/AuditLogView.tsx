@@ -2,6 +2,7 @@ import { Calendar } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { Badge } from '@/components/ui/Card';
 import { Cell, DataTable, PaginationBar } from '@/components/ui/DataTable';
 import { TextField } from '@/components/ui/Field';
 import { Grid } from '@/components/ui/Grid';
@@ -157,12 +158,14 @@ export function AuditLogView({ logs, users, images }: { logs: AuditLog[]; users:
           {
             key: 'a',
             title: 'Ação',
-            width: 190,
+            width: 260,
             render: (l) => (
-              <View className="gap-0.5">
+              <View className={`gap-0.5 ${l.highlight ? 'rounded-[8px] border border-amber-300 bg-amber-50 px-2 py-1.5' : ''}`}>
+                {/* R-24: mudanças de classe aparecem destacadas, com o antes e o depois */}
+                {l.highlight ? <Badge label="Destaque" tone="dab" /> : null}
                 <Cell className="font-sans-bold text-[14px] text-ink">{l.action}</Cell>
                 {l.details ? (
-                  <Cell className="font-sans text-[13px] text-ink-muted" lines={2}>
+                  <Cell className="font-sans text-[13px] text-ink-muted" lines={l.highlight ? 4 : 2}>
                     {l.details}
                   </Cell>
                 ) : null}

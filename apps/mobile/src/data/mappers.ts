@@ -192,7 +192,25 @@ function describe(details: Record<string, unknown>): string | undefined {
   return entries.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' · ');
 }
 
+const SYMBOL_NAME: Record<string, string> = { circulo: 'círculo', anel: 'anel', quadrado: 'quadrado', triangulo: 'triângulo', losango: 'losango' };
+
+/** R-24: mudanças de classe em texto claro, com o antes e o depois. */
+function describeLabelChange(d: Record<string, unknown>): string {
+  const antes = (d.antes ?? {}) as Record<string, string>;
+  const depois = (d.depois ?? {}) as Record<string, string>;
+  const parts = [`Classe ${String(d.classe ?? '')}`];
+  if (!d.antes && depois.name) parts.push(`Nome: ${depois.name}`, `Cor: ${depois.color}`, `Símbolo: ${SYMBOL_NAME[depois.symbol] ?? depois.symbol}`);
+  if (antes.name !== undefined && antes.name !== depois.name) parts.push(`Nome: ${antes.name} → ${depois.name}`);
+  if (antes.color !== undefined && antes.color !== depois.color) parts.push(`Cor: ${antes.color} → ${depois.color}`);
+  if (antes.symbol !== undefined && antes.symbol !== depois.symbol) {
+    parts.push(`Símbolo: ${SYMBOL_NAME[antes.symbol] ?? antes.symbol} → ${SYMBOL_NAME[depois.symbol] ?? depois.symbol}`);
+  }
+  if (d.nome && !d.antes && !d.depois) parts.push(String(d.nome));
+  return parts.join(' · ');
+}
+
 export function toAuditLog(l: DbAuditLog): AuditLog {
+  const isLabel = l.action.startsWith('CLASSE_');
   return {
     id: String(l.id),
     userId: l.user_id ?? 'system',
@@ -204,7 +222,9 @@ export function toAuditLog(l: DbAuditLog): AuditLog {
     device: l.device ?? '—',
     imageId: l.image_id ?? undefined,
     batchId: l.batch_id ?? undefined,
+    projectId: l.project_id ?? undefined,
     hashSHA256: l.hash,
-    details: describe(l.details),
+    details: isLabel ? describeLabelChange(l.details ?? {}) : describe(l.details),
+    highlight: (l.details as Record<string, unknown> | null)?.destaque === true,
   };
 }

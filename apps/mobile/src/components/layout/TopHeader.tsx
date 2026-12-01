@@ -67,6 +67,7 @@ function navFor(
         { label: 'Progresso', href: '/gestor', active: pathname === '/gestor' },
         { label: 'Lotes', href: '/gestor/lotes', active: pathname.startsWith('/gestor/lotes') },
         { label: 'Equipe', href: '/gestor/equipe', active: pathname.startsWith('/gestor/equipe') },
+        { label: 'Classes', href: '/gestor/classes', active: pathname.startsWith('/gestor/classes') },
         { label: 'Atribuição', href: '/gestor/atribuicao', active: pathname.startsWith('/gestor/atribuicao') },
         { label: 'Análises', href: '/gestor/exportacao', active: pathname.startsWith('/gestor/exportacao') },
         { label: 'Auditoria', href: '/gestor/auditoria', active: pathname.startsWith('/gestor/auditoria') },
@@ -75,6 +76,7 @@ function navFor(
       return [
         { label: 'Usuários', href: '/admin/usuarios', active: pathname.startsWith('/admin/usuarios') },
         { label: 'Projetos', href: '/admin/projetos', active: pathname.startsWith('/admin/projetos') },
+        { label: 'Classes', href: '/admin/classes', active: pathname.startsWith('/admin/classes') },
         { label: 'Log', href: '/admin/auditoria', active: pathname.startsWith('/admin/auditoria') },
       ];
   }

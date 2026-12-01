@@ -69,7 +69,7 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | ~~R-28~~ | Feito em 30/11 (partes 1 e 2): o autosave guarda só um rascunho (no aparelho e no servidor, sem versão nem log); versão só no "Salvar". Migração `20261130130000` | Concluída |
 | ~~R-25~~ | Feito em 30/11: o admin edita o projeto e troca o gestor (tela Projetos > Editar). O banco já aplicava as regras; agora há testes (`99-editar-projeto`) | Concluída |
 | ~~R-27~~ | Feito em 30/11 (3 partes): equipe do projeto (só a equipe recebe imagens e valida; retirar não apaga nada; vaga liberada para substituto), tela **Equipe** do gestor e decisão, com justificativa, sobre as análises de quem saiu (contam até o gestor decidir o contrário) | Concluída |
-| R-24 | Banco e app feitos em 01/12 (classes por projeto, até 20 ativas, log destacado). Falta a **tela Classes** (parte 4) | Tela pendente |
+| ~~R-24~~ | Feito em 01/12: classes por projeto (até 20 ativas), editadas pelo admin e pelo gestor na tela **Classes** (nome, cor, símbolo, ordem, desativar); toda mudança aparece destacada no registro de atividades com o antes e o depois | Concluída |
 | R-29, R-30 | Comparar versões, reavaliação | Funcionalidades de produto |
 | R-08 | Tipos do banco gerados pelo `supabase gen types` e conferidos no CI | |
 | ~~R-09~~ | Feito em 01/12: o sistema é genérico (Segmenta Studio). Sem índice, ICC ou divergência; contagem por classe (`class_counts`) e consenso pelas marcações em que todas as análises concordam | Concluída |
