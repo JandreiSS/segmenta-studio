@@ -654,6 +654,9 @@ isOneToOne: false
 "discard_analysis_draft":
 { Args: { "p_analysis_id": string }; Returns: Json
                            },
+"export_my_data":
+{ Args: { "p_device"?: string }; Returns: Json
+                           },
 "finalize_analysis":
 { Args: { "p_analysis_id": string,"p_base_version": number,"p_device"?: string,"p_marks": Json,"p_observation"?: string }; Returns: Json
                            },
