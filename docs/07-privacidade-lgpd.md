@@ -94,9 +94,9 @@ Até a confirmação, o desenvolvimento usa só imagens sintéticas ou de bases 
 
 | Direito | Como funciona hoje | Tarefa |
 |---|---|---|
-| Confirmação e acesso | O usuário vê o próprio perfil e as próprias análises no app | R-21 traz a exportação completa |
+| Confirmação e acesso | Tela **Meus dados** (no avatar do cabeçalho): o usuário vê o perfil e baixa tudo o que o sistema guarda sobre ele, sem dados de terceiros (R-21) | Feito |
 | Correção | O admin corrige nome e papéis (RF-07) | — |
-| Portabilidade e cópia | Ainda não há exportação dos próprios dados | R-21 |
+| Portabilidade e cópia | O arquivo de Meus dados é um JSON com perfil, equipes, análises com versões, validações, pedidos de reavaliação e atividades; cada exportação vai para o log | Feito (R-21, parte 1) |
 | Eliminação e anonimização | A conta é desativada, não apagada (RF-06). O log é imutável | R-17 (log pseudonimizado) e R-21 (anonimização ao fim do vínculo) |
 | Informação sobre o tratamento | Ainda não há aviso de privacidade no app | R-20 |
 

@@ -243,6 +243,7 @@ export type RpcName =
   | 'add_project_member'
   | 'remove_project_member'
   | 'team_candidates'
+  | 'export_my_data'
   | 'request_reevaluation'
   | 'decide_reevaluation'
   | 'set_analysis_inclusion'

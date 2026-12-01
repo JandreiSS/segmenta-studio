@@ -65,7 +65,8 @@ Na ordem sugerida pelo [06](06-plano-de-execucao.md):
 | R-15 | CSP e cabeçalhos de segurança da versão web | Depende de onde a web vai ser hospedada |
 | ~~R-16~~ | Rascunho feito em 30/11: `docs/07-privacidade-lgpd.md`. Faltam os prazos (seção 5) e a base legal, que dependem do professor | Validar com o professor |
 | R-19 | Retenção automática com `pg_cron` | **Parada**: esperando os prazos do professor (docs/07, seção 5). Pesquisas podem exigir guardar dados por muito tempo |
-| R-20, R-21 | Aceite do aviso de privacidade; exportação dos próprios dados e anonimização | |
+| R-20 | Aviso de privacidade com aceite | O texto depende da base legal e do controlador (docs/07) |
+| R-21 | Parte 1 feita em 01/12: tela **Meus dados** e exportação (`export_my_data`). Falta a parte 2: anonimizar ao fim do vínculo, que depende dos prazos do professor | Parte 2 pendente |
 | ~~R-28~~ | Feito em 30/11 (partes 1 e 2): o autosave guarda só um rascunho (no aparelho e no servidor, sem versão nem log); versão só no "Salvar". Migração `20261130130000` | Concluída |
 | ~~R-25~~ | Feito em 30/11: o admin edita o projeto e troca o gestor (tela Projetos > Editar). O banco já aplicava as regras; agora há testes (`99-editar-projeto`) | Concluída |
 | ~~R-27~~ | Feito em 30/11 (3 partes): equipe do projeto (só a equipe recebe imagens e valida; retirar não apaga nada; vaga liberada para substituto), tela **Equipe** do gestor e decisão, com justificativa, sobre as análises de quem saiu (contam até o gestor decidir o contrário) | Concluída |
