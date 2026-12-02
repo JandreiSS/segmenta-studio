@@ -47,7 +47,7 @@ flowchart LR
     App -.->|"PUT e GET por URL<br/>assinada"| ARQ
 ```
 
-Sem o arquivo `apps/mobile/.env`, o app abre em **modo demonstração**: os mesmos fluxos, com dados em memória (`src/data/mockData.ts`). Isso permite mostrar e testar as telas sem nenhuma conta em nuvem. O passo a passo para ligar o modo real está em [04 · Guia de configuração](04-guia-de-configuracao.md).
+Com `EXPO_PUBLIC_DEMO=true`, o app abre em **modo demonstração**: os mesmos fluxos, com dados em memória (`src/data/mockData.ts`). Desde o R-13, a demonstração nunca liga sozinha. Sem o Supabase configurado e sem essa variável, o app mostra "App sem configuração", e o `npm run build:web` falha (`scripts/checar-ambiente.mjs`). Isso permite mostrar e testar as telas sem nenhuma conta em nuvem. O passo a passo para ligar o modo real está em [04 · Guia de configuração](04-guia-de-configuracao.md).
 
 ## 2. Camadas do app
 
@@ -164,9 +164,10 @@ ki67/
 | O que fica salvo no aparelho | `apps/mobile/src/storage/` |
 | Cores e fontes | `apps/mobile/tailwind.config.js` e `apps/mobile/src/theme/` |
 | Uma regra de negócio (quem pode ver ou fazer o quê) | Uma migração nova que altera a política RLS da tabela ou a função RPC da ação |
-| O limiar de cor da pré-anotação | `THRESHOLDS` em `apps/mobile/src/features/anotacao/colorThreshold.ts` |
+| Tolerância de cor do Segmentar e do pré-marcar por exemplo | `TOLERANCE_LEVELS` em `apps/mobile/src/features/anotacao/segmentation.ts` |
 | Uma tabela ou coluna | Uma migração **nova** em `supabase/migrations/` (`npx supabase migration new <nome>`), com teste pgTAP em `supabase/tests/database/`. Migração já aplicada não se edita |
 | O índice, a concordância ou o formato Labelme/CSV | `apps/mobile/src/utils/ki67.ts` |
+| Uma coluna, tabela, view ou enum do banco | Crie uma migração em `supabase/migrations/`, rode `npm run gen:types` e ajuste os tipos do app até `apps/mobile/src/types/dbChecks.ts` compilar (R-08). O CI falha se o arquivo gerado estiver desatualizado. |
 | Login, 2FA, cadastro de usuário ou URLs do R2 | `supabase/functions/<nome-da-função>/handler.ts`, com teste em `supabase/functions/tests/<nome-da-função>.test.ts`. Para rodar: `deno test --node-modules-dir=none --allow-env --allow-net=none --allow-read=../../tests/fixtures tests/` dentro de `supabase/functions` (ou pela imagem Docker `denoland/deno`) |
 | Uma variável de ambiente | `apps/mobile/.env.example` (app) ou `supabase/functions/.env.example` (funções), com comentário explicando o valor |
 
@@ -234,6 +235,8 @@ Os diagramas mostram quem fala com quem e em que ordem, **incluindo os caminhos 
 
 ### 6.1 Login com segundo fator por e-mail (RF-01, RF-02, RF-37)
 
+> **Desligado desde 30/11/2026 (RF-02 revisado, pedido do professor).** A migração `20261130120000_2fa_desligado.sql` deixa `private.app_settings.require_two_factor = false`. Assim, `two_factor_ok()` vale para qualquer sessão, a `auth-login` não envia código e o app registra o login com `register_login` e vai direto para a tela inicial. O fluxo abaixo continua no código e testado (`50-sem-2fa`), e volta com `update private.app_settings set require_two_factor = true;`.
+
 O Supabase Auth confere a senha, mas a sessão que ele emite **não libera nenhum dado** até o código ser confirmado: as políticas RLS exigem um desafio 2FA verificado para aquela sessão (`session_id` do JWT).
 
 ```mermaid
@@ -284,6 +287,8 @@ A recuperação de senha usa o e-mail do próprio Supabase Auth: o link abre `/r
 ### 6.2 Upload de imagens pelo gestor, com pré-anotação (RF-08, RF-11, RF-17, RF-18)
 
 O arquivo vai do aparelho direto para o R2, sem passar pelo Supabase. A pré-anotação é calculada uma única vez, no upload, e guardada na versão da imagem, para todos os avaliadores receberem a mesma sugestão ([D10](#12-decisões-de-arquitetura)).
+
+> **Desde 01/12/2026** o upload não calcula mais a pré-anotação (o limiar de azul-claro só servia ao Ki-67; ver D10). As sugestões vêm do **pré-marcar por exemplo** (`features/anotacao/byExample.ts`), feito pelo avaliador na tela de anotação; o passo "Pré-anotação por limiar de cor" do diagrama abaixo ficou como histórico.
 
 ```mermaid
 sequenceDiagram
@@ -389,13 +394,15 @@ sequenceDiagram
 
     A->>App: Marca, corrige ou remove pontos, caixas e polígonos
     App->>Local: Grava o rascunho 0,4 s depois de cada alteração
-    Note over App,Local: Autosave dispara 5 s depois da última alteração
+    App->>DB: save_analysis_draft no máximo a cada 30 s, ao sair da tela e quando a rede volta
+    Note over App,DB: O rascunho do servidor é uma linha por análise, sobrescrita: sem versão e sem log (R-28)
     break Sem conexão
-        App-->>A: Indicador Offline; o rascunho fica no aparelho e é retomado ao reabrir
+        App-->>A: Indicador Offline; o rascunho fica no aparelho e vai ao servidor quando a rede voltar
     end
+    A->>App: Toca em Salvar versão
     App->>+DB: RPC save_analysis_version com marcações e versão base
     alt Versão base é a mais recente
-        DB->>DB: Nova versão imutável com autor, dispositivo e hash do conteúdo, e log ANALISE_SALVA
+        DB->>DB: Nova versão imutável com autor, dispositivo e hash do conteúdo, log ANALISE_SALVA, e apaga o rascunho do servidor
         DB-->>App: Número da versão
         App->>Local: Descarta o rascunho já salvo
         App-->>A: Indicador Salvo · v12
@@ -662,9 +669,19 @@ Não há rotas REST próprias. O app usa as tabelas e views pelo PostgREST (semp
 | `set_pre_annotation` | Gestor | Guarda a pré-anotação da imagem já registrada | RF-17 |
 | `register_image` | Só o backend (`service_role`) | Caminho antigo de registro; fechado para o app desde o R-12 (o app usa a `r2-confirm-upload`) | RF-08, RF-11 |
 | `register_verified_image`, `log_upload_rejected` | Só o backend (`service_role`) | Registra a imagem já conferida pela `r2-confirm-upload`, em nome do gestor, com a chave exata derivada do hash; ou registra a recusa no log (R-12) | RF-08, RF-11, RNF-07 |
-| `assign_evaluators`, `assign_evaluators_to_batch` | Gestor | Atribui imagens ou um lote inteiro a N avaliadores | RF-10, RF-29 |
+| `assign_evaluators`, `assign_evaluators_to_batch` | Gestor | Atribui imagens ou um lote inteiro a N avaliadores, só da equipe do projeto (R-27). A análise não finalizada de quem saiu da equipe não ocupa vaga | RF-10, RF-29 |
+| `add_project_member`, `remove_project_member` | Gestor do projeto | Inclui ou retira avaliadores e validadores da equipe (`project_members`), com log `EQUIPE_INCLUSAO` / `EQUIPE_RETIRADA`. Retirar não apaga nada: quem sai deixa de ver e abrir as imagens do projeto, e as análises dele ficam para o gestor e, as finalizadas, na comparação | RN-12, RN-13 |
+| `count_marks` (interna), `save_analysis_version`, `get_comparison`, `submit_validation` | — | Desde o R-09 o banco não tem índice, ICC nem divergência: versões e resultados guardam `class_counts` (`{chave_da_classe: quantidade}`), calculado pelo servidor. O fechamento adota uma análise que conta ou grava as marcações de consenso | RF-19, RF-31, RF-32 |
+| Classes (`labels`) | Admin e gestor do projeto | Criam, renomeiam, mudam cor e símbolo e desativam (nunca apagam; a chave não muda), até 20 ativas por projeto. Toda mudança entra no log com destaque (`CLASSE_CRIADA`, `CLASSE_ALTERADA` com antes e depois, `CLASSE_DESATIVADA`, `CLASSE_REATIVADA`) | RN-10, RN-11 |
+| `set_analysis_inclusion`, `removed_member_analyses` | Gestor do projeto | Decide, com justificativa e log (`ANALISE_EXCLUIDA_DO_RESULTADO` / `ANALISE_INCLUIDA_NO_RESULTADO`), se a análise finalizada de quem saiu da equipe conta para o resultado. Cada decisão é uma linha nova em `analysis_inclusion_decisions` (vale a mais recente) e nada muda depois que a imagem foi fechada. `get_comparison` marca `evaluator_removed` e `counts`; `submit_validation` não adota análise excluída | RN-13 |
+| `request_reevaluation`, `decide_reevaluation` | Avaliador dono; gestor do projeto | Pedido de reavaliação com motivo e decisão do gestor (R-30). Aprovar cria versão de reabertura sem tocar na finalizada e devolve a imagem para aguardando análises; recusar exige justificativa. Pedidos em `reevaluation_requests`, nunca apagados | RN-04, RN-05, RF-42 |
+| `export_my_data` | Qualquer usuário logado | Exporta tudo o que o sistema guarda sobre quem chama (perfil, equipes, análises com versões, validações, pedidos de reavaliação, atividades), sem dados de terceiros; registra `EXPORTACAO_DADOS_PESSOAIS` (R-21) | Art. 18 da LGPD |
+| `team_candidates` | Gestor | Lista quem pode entrar na equipe (avaliadores e validadores ativos: nome, e-mail e papéis) | RN-12 |
 | `open_analysis` | Dono da análise | Abre a análise, com a última versão ou a pré-anotação | RF-18, RF-27, RF-28 |
-| `save_analysis_version`, `finalize_analysis`, `restore_analysis_version` | Dono da análise | Salva, finaliza e restaura versões, com conferência da versão base | RF-21, RF-33, RF-34 |
+| `update_image_metadata` | Gestor do projeto | Edita órgão e aumento da imagem, com antes e depois no log | RF-09 |
+| `withdraw_image` | Gestor do projeto | Retira a imagem do lote com motivo, cancelando as análises pendentes (só antes de alguém começar) | RF-09 |
+| `save_analysis_version`, `finalize_analysis`, `restore_analysis_version` | Dono da análise | Salva (só de propósito: o tipo `autosave` é recusado desde o R-28), finaliza e restaura versões, com conferência da versão base. Toda versão nova apaga o rascunho | RF-21, RF-33, RF-34 |
+| `save_analysis_draft`, `get_analysis_draft`, `discard_analysis_draft` | Dono da análise | Rascunho no servidor: uma linha por análise em `private.analysis_drafts`, sobrescrita, sem versão e sem log. Nem outro avaliador, nem gestor, nem validador o veem (R-28) | RF-21, RNF-05 |
 | `validation_queue`, `get_comparison`, `submit_validation` | Validador | Fila, comparação anônima e resultado imutável | RF-30 a RF-32 |
 
 **Views** (com `security_invoker`, então o RLS de quem consulta vale): `v_my_analyses`, `v_project_analyses`, `v_batch_progress` e `v_evaluator_progress`, que alimentam a fila do avaliador, a exportação e o painel do gestor (RF-22 a RF-25, RF-40).
@@ -677,6 +694,7 @@ Não há rotas REST próprias. O app usa as tabelas e views pelo PostgREST (semp
 | `auth-resend-2fa` | Sessão sem 2FA | Reenvia o código, respeitando o limite de códigos por 15 min | RF-02 |
 | `admin-create-user` | Admin | Cria a conta com papéis e envia o link para a pessoa definir a senha | RF-04, RF-07 |
 | `r2-upload-url` | Gestor | Confere lote e duplicidade e devolve a URL de PUT, assinada com o tamanho, o tipo e o SHA-256 do arquivo (R-11). Com `quarantine: true`, a URL aponta para a quarentena (R-12) | RF-08, RF-11 |
+| `admin-create-user` (modo senha), `admin-reset-password`, `auth-change-password` | Admin; a própria pessoa | Senha provisória gerada no servidor e devolvida uma vez; a conta fica com `must_change_password` e o banco não libera dados até a troca, que confere a senha provisória (RF-04) | RF-04 |
 | `r2-confirm-upload` | Gestor | Baixa o arquivo da quarentena, confere hash, formato, dimensões e metadados; recusa e apaga, ou grava em `projects/` e registra (R-12) | RF-08, RF-11, RNF-07 |
 | `r2-download-url` | Quem pode ver a imagem | Lê a versão com o JWT do usuário (RLS) e devolve URLs de GET de 5 min | RF-28, RNF-06 |
 
@@ -689,7 +707,7 @@ O cegamento (RF-26 a RF-28) é garantido em quatro níveis, do mais externo ao m
 1. **Quem é você.** Sessão do Supabase Auth (JWT de curta duração com refresh token rotativo) que só vale depois do código 2FA. O app encerra a sessão depois de 30 min sem atividade (RF-05).
 2. **O que você pode fazer.** O app só lê as tabelas diretamente. As únicas escritas diretas são em perfis, projetos, lotes e labels, coluna por coluna e ainda filtradas pelo RLS. Todo o resto (imagens, análises, versões, validação e log) passa por uma função RPC que confere o papel e o dono.
 3. **O que você pode ver.** As políticas RLS filtram cada consulta pelo usuário do JWT: o avaliador só vê as próprias análises, o gestor só os próprios projetos, e o validador só vê imagens prontas que ele não anotou. A comparação entrega as análises como A, B, C, sem nomes. Pedir a análise de outra pessoa devolve **NOT_FOUND**, para não confirmar que ela existe, e grava `ACESSO_NEGADO` no log.
-4. **Como provamos.** A bateria pgTAP em `supabase/tests/database/` (R-05; hoje com 137 verificações, incluindo login sem e-mail no log e envio conferido) roda no CI a cada pull request, num Supabase local criado do zero pelas migrações. Ela cobre o RLS de cada papel (avaliador, validador, gestor, admin), o bloqueio sem 2FA, a imutabilidade de versões, resultado e log, RN-07, RF-29, RN-05, RN-08 e `verify_audit_chain()`. Para rodar localmente: `npx supabase db reset --local` e `npx supabase test db`.
+4. **Como provamos.** A bateria pgTAP em `supabase/tests/database/` (R-05; hoje com 299 verificações, incluindo login sem e-mail no log e envio conferido) roda no CI a cada pull request, num Supabase local criado do zero pelas migrações. Ela cobre o RLS de cada papel (avaliador, validador, gestor, admin), o bloqueio sem 2FA, a imutabilidade de versões, resultado e log, RN-07, RF-29, RN-05, RN-08 e `verify_audit_chain()`. Para rodar localmente: `npx supabase db reset --local` e `npx supabase test db`.
 
 ### O que o app recebe e o que fica no servidor
 
@@ -731,7 +749,7 @@ Versões fixadas pelo Expo SDK 58 (`npx expo install` escolhe as compatíveis).
 | AsyncStorage | 2.2 | Rascunho da análise aberta e sessão cifrada |
 | expo-document-picker, expo-file-system, expo-sharing | 58 | Escolher as imagens para upload e salvar as exportações |
 | expo-crypto | 58 | SHA-256 dos arquivos antes do upload |
-| NetInfo | 12 | Estado da conexão para o indicador e o autosave |
+| NetInfo | 12 | Estado da conexão para o indicador e o envio do rascunho |
 | lucide-react-native | 1 | Ícones |
 | Supabase (PostgreSQL gerenciado) | PostgreSQL 17 | Banco, Auth, PostgREST e Edge Functions, na região São Paulo |
 | aws4fetch | 1.0 | Assina as URLs do R2 dentro das Edge Functions |
@@ -752,14 +770,14 @@ Versões fixadas pelo Expo SDK 58 (`npx expo install` escolhe as compatíveis).
 | D7 | Imagens no Cloudflare R2, enviadas e lidas direto pelo app com URLs assinadas | Bucket privado, sem cobrança de tráfego de saída, o que importa para imagens grandes abertas várias vezes; o arquivo não passa pelo Supabase | Supabase Storage (concentraria banco e arquivos num só plano gratuito) |
 | D8 | Um só pacote de app (`apps/mobile`), com scripts na raiz (revista na v0.4) | Sem API própria, não há código a compartilhar entre pacotes; o índice e a concordância ficam em `src/utils/ki67.ts` | Monorepo com pacote `shared` (planejado na v0.3 para app + API) |
 | D9 | Banco PostgreSQL gerenciado no Supabase | PostgreSQL completo, então triggers, permissões e JSONB (D4, D6) continuam valendo; backups, painel e região em São Paulo prontos; plano gratuito para o semestre | PostgreSQL em container próprio (instalação, backup e atualização por conta do grupo) |
-| D10 | Pré-anotação calculada uma vez por imagem, no upload, e guardada | Todos os avaliadores recebem exatamente a mesma sugestão, o que permite medir o viés dela (Q2), e abrir a imagem não espera processamento | Calcular no aparelho a cada abertura (resultados diferentes por plataforma e lento no celular) |
+| D10 | Pré-anotação calculada uma vez por imagem, no upload, e guardada (**suspensa em 01/12/2026**: com o app genérico, as sugestões vêm do pré-marcar por exemplo, a partir das marcações do próprio avaliador; a mesma sugestão para todos deixa de valer) | Todos os avaliadores recebem exatamente a mesma sugestão, o que permite medir o viés dela (Q2), e abrir a imagem não espera processamento | Calcular no aparelho a cada abertura (resultados diferentes por plataforma e lento no celular) |
 | D11 | Papel de gestor do projeto separado do administrador | Quem conduz o estudo organiza o próprio projeto, e o administrador do sistema não precisa ver nenhuma anotação | Administrador fazendo tudo (concentra acesso e não escala para vários estudos) |
 | D12 | Pré-anotação calculada no navegador do gestor, no momento do upload | Sem servidor próprio para processar imagens; o canvas do navegador decodifica JPEG e PNG | Edge Function com decodificação de imagem (limite de memória e tempo); serviço separado (mais uma peça para hospedar) |
-| D13 | Modo demonstração com dados em memória quando falta o `.env` | As telas podem ser mostradas e testadas sem conta em nuvem, e os dois modos usam os mesmos tipos | Exigir Supabase até para ver as telas |
+| D13 | Modo demonstração com dados em memória, só com `EXPO_PUBLIC_DEMO=true` (R-13; antes ligava sozinho quando faltava o `.env`) | As telas podem ser mostradas e testadas sem conta em nuvem, e os dois modos usam os mesmos tipos | Exigir Supabase até para ver as telas |
 
 ### Limitações conhecidas
 
-- **Pré-anotação só pela web.** Uploads feitos pelo celular, e imagens TIFF, entram sem pré-anotação (D12).
+- **Segmentar e pré-marcar por exemplo só pela web.** Os dois leem os pixels da imagem num canvas do navegador; no celular os botões não aparecem.
 - **Cópia reduzida.** A coluna `preview_storage_key` existe, mas a cópia reduzida de imagens acima de 4.096 px ainda não é gerada; o app abre o original (RNF-04).
 - **Testes do banco fora do CI.** A bateria roda localmente; falta levá-la para o CI com um Supabase local.
 - **Medição de desempenho do canvas** com 2.000 marcações num celular intermediário ainda não foi feita (RNF-03).
@@ -772,3 +790,4 @@ Versões fixadas pelo Expo SDK 58 (`npx expo install` escolhe as compatíveis).
 | 0.2 | 07/10/2026 | Banco passa a ser o Supabase (D9): visão geral, pastas, segurança da Data API e RLS, bibliotecas e D3/D7 revistas. |
 | 0.3 | 07/10/2026 | Retorno do professor: papéis de avaliador e gestor (D11), projetos e N avaliadores por lote, pré-anotação no upload (D10), sequência de comparação, imagens no Cloudflare R2 (D7) e COCO removido. |
 | 0.4 | 19/10/2026 | Documento alinhado ao código: app direto no Supabase sem API NestJS (D3), canvas SVG (D2), coordenadas em % (D5), um só pacote (D8), pré-anotação no navegador (D12), modo demonstração (D13), RPCs e Edge Functions no lugar das rotas REST, sessão por plataforma e limitações conhecidas. |
+| 0.5 | 01/12/2026 | Pré-anotação no upload suspensa (D10), substituída pelo pré-marcar por exemplo; Segmentar; RPCs `update_image_metadata` e `withdraw_image` (imagens do lote). |

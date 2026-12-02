@@ -66,6 +66,8 @@ function navFor(
       return [
         { label: 'Progresso', href: '/gestor', active: pathname === '/gestor' },
         { label: 'Lotes', href: '/gestor/lotes', active: pathname.startsWith('/gestor/lotes') },
+        { label: 'Equipe', href: '/gestor/equipe', active: pathname.startsWith('/gestor/equipe') },
+        { label: 'Classes', href: '/gestor/classes', active: pathname.startsWith('/gestor/classes') },
         { label: 'Atribuição', href: '/gestor/atribuicao', active: pathname.startsWith('/gestor/atribuicao') },
         { label: 'Análises', href: '/gestor/exportacao', active: pathname.startsWith('/gestor/exportacao') },
         { label: 'Auditoria', href: '/gestor/auditoria', active: pathname.startsWith('/gestor/auditoria') },
@@ -74,6 +76,7 @@ function navFor(
       return [
         { label: 'Usuários', href: '/admin/usuarios', active: pathname.startsWith('/admin/usuarios') },
         { label: 'Projetos', href: '/admin/projetos', active: pathname.startsWith('/admin/projetos') },
+        { label: 'Classes', href: '/admin/classes', active: pathname.startsWith('/admin/classes') },
         { label: 'Log', href: '/admin/auditoria', active: pathname.startsWith('/admin/auditoria') },
       ];
   }
@@ -156,14 +159,22 @@ export function TopHeader() {
           ) : null}
 
           <View className="flex-row items-center gap-3">
-            <View className="h-9 w-9 items-center justify-center rounded-full bg-primary">
-              <Text className="font-sans-bold text-[13px] text-white">{ROLE_AVATAR[activeRole]}</Text>
-            </View>
-            {!compact ? (
-              <Text numberOfLines={1} className="font-sans-semibold text-[14px] text-ink">
-                {ROLE_DISPLAY[activeRole]}
-              </Text>
-            ) : null}
+            {/* R-21: o avatar leva a "Meus dados" (ver e baixar tudo o que o sistema guarda sobre mim) */}
+            <Pressable
+              onPress={() => router.push('/meus-dados')}
+              accessibilityRole="link"
+              accessibilityLabel="Meus dados"
+              className="flex-row items-center gap-3 rounded-[10px] web:hover:bg-surface-alt"
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-full bg-primary">
+                <Text className="font-sans-bold text-[13px] text-white">{ROLE_AVATAR[activeRole]}</Text>
+              </View>
+              {!compact ? (
+                <Text numberOfLines={1} className="font-sans-semibold text-[14px] text-ink">
+                  {ROLE_DISPLAY[activeRole]}
+                </Text>
+              ) : null}
+            </Pressable>
             <Pressable
               onPress={async () => {
                 await logout();

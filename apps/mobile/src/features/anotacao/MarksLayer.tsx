@@ -1,7 +1,8 @@
 /**
  * Desenha as marcações sobre a lâmina, em coordenadas de tela.
  * Pontos têm tamanho fixo na tela (não crescem com o zoom), como no Labelme.
- * Rótulos usam cor E símbolo (RNF-12): reagente = disco cheio ●, não reagente = anel ○.
+ * Cada classe do projeto (R-24) tem cor E símbolo (RNF-12): círculo ●, anel ○, quadrado ■,
+ * triângulo ▲ ou losango ◆. Renomear ou recolorir a classe vale para as marcações antigas.
  * Sugestões automáticas ganham contorno tracejado (RF-18).
  *
  * Implementação em react-native-svg (web, Android e iOS, inclusive no Expo Go).
@@ -11,11 +12,10 @@ import { memo } from 'react';
 import Svg, { Circle, G, Line, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { type Frame, imageRect, toScreen, type Viewport } from '@/features/anotacao/geometry';
-import { colors } from '@/theme/colors';
 import type { AnnotationMark } from '@/types';
+import { midpoints } from '@/features/anotacao/polygonEdit';
+import { DEFAULT_LABELS, type LabelSymbol, labelOf, type ProjectLabel } from '@/utils/classes';
 
-const LABEL_COLOR = { reagente: colors.dab, nao_reagente: colors.hema } as const;
-const DASH_COLOR = { reagente: colors.dabDashed, nao_reagente: colors.hemaDashed } as const;
 
 interface MarksLayerProps {
   frame: Frame;
@@ -33,9 +33,13 @@ interface MarksLayerProps {
   /** Áreas de divergência (mapa de calor da comparação), em %. */
   heat?: { x: number; y: number }[];
   pointRadius?: number;
+  /** Classes do projeto (nome, cor e símbolo). */
+  labels?: ProjectLabel[];
+  /** Mostra as alças de vértice do polígono selecionado (edição manual). */
+  showHandles?: boolean;
 }
 
-function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7 }: MarksLayerProps) {
+function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS, showHandles }: MarksLayerProps) {
   const rect = imageRect(frame, viewport);
   const r = pointRadius;
   const gridLines: React.ReactNode[] = [];
@@ -58,7 +62,8 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
         return <Circle key={`heat${i}`} cx={p.x} cy={p.y} r={18} fill="rgba(245,158,11,0.28)" stroke="rgba(251,191,36,0.9)" strokeWidth={1} />;
       })}
       {marks.map((m) => {
-        const color = LABEL_COLOR[m.label];
+        const label = labelOf(labels, m.label);
+        const color = label.color;
         const stroke = tint ?? color;
         const selected = m.id === selectedId;
         const dashed = m.isAutoSuggested;
@@ -69,9 +74,9 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
             <G key={m.id}>
               <Rect x={a.x} y={a.y} width={b.x - a.x} height={b.y - a.y} fill={color} fillOpacity={0.15} stroke={stroke} strokeWidth={2} strokeDasharray={dashed ? '5 3' : undefined} />
               {selected ? <Rect x={a.x - 3} y={a.y - 3} width={b.x - a.x + 6} height={b.y - a.y + 6} fill="none" stroke="#fbbf24" strokeWidth={2} /> : null}
-              <Rect x={a.x} y={a.y - 14} width={m.label === 'reagente' ? 70 : 82} height={12} fill={color} />
+              <Rect x={a.x} y={a.y - 14} width={Math.min(label.name.length, 18) * 5.6 + 8} height={12} fill={color} />
               <SvgText x={a.x + 3} y={a.y - 5} fontSize={9} fill="#fff" fontFamily="JetBrainsMono_500Medium">
-                {m.label === 'reagente' ? 'Caixa Reagente' : 'Caixa Não Reag.'}
+                {label.name.length > 18 ? `${label.name.slice(0, 17)}…` : label.name}
               </SvgText>
             </G>
           );
@@ -80,26 +85,28 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
           const pts = m.points.map((p) => toScreen(frame, viewport, p.x, p.y)).map((p) => `${p.x},${p.y}`).join(' ');
           return (
             <G key={m.id}>
-              <Polygon points={pts} fill={color} fillOpacity={0.2} stroke={selected ? '#fbbf24' : stroke} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray={dashed ? '4 3' : undefined} />
+              <Polygon points={pts} fill={color} fillOpacity={selected ? 0.4 : 0.3} stroke={selected ? '#fbbf24' : stroke} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray={dashed ? '4 3' : undefined} />
+              {selected && showHandles ? (
+                <>
+                  {midpoints(m.points).map((q, i) => {
+                    const s = toScreen(frame, viewport, q.x, q.y);
+                    return <Circle key={`m${i}`} cx={s.x} cy={s.y} r={3.5} fill="#fbbf24" fillOpacity={0.55} stroke="#fff" strokeWidth={1} />;
+                  })}
+                  {m.points.map((q, i) => {
+                    const s = toScreen(frame, viewport, q.x, q.y);
+                    return <Rect key={`v${i}`} x={s.x - 4.5} y={s.y - 4.5} width={9} height={9} fill="#fff" stroke="#b45309" strokeWidth={1.5} />;
+                  })}
+                </>
+              ) : null}
             </G>
           );
         }
         const p = toScreen(frame, viewport, m.x, m.y);
         return (
           <G key={m.id}>
-            {dashed ? <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={DASH_COLOR[m.label]} strokeWidth={2} strokeDasharray="3 2" /> : null}
+            {dashed ? <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={color} strokeOpacity={0.6} strokeWidth={2} strokeDasharray="3 2" /> : null}
             {selected ? <Circle cx={p.x} cy={p.y} r={r + 6} fill="none" stroke="#fbbf24" strokeWidth={2.5} /> : null}
-            {m.label === 'reagente' ? (
-              <>
-                <Circle cx={p.x} cy={p.y} r={r} fill={colors.dab} stroke={tint ?? '#fff'} strokeWidth={tint ? 2.5 : 1.5} />
-                <Circle cx={p.x} cy={p.y} r={1.8} fill="#fff" />
-              </>
-            ) : (
-              <>
-                <Circle cx={p.x} cy={p.y} r={r + 1.5} fill="none" stroke={tint ?? '#fff'} strokeWidth={tint ? 2 : 1.5} />
-                <Circle cx={p.x} cy={p.y} r={r - 1} fill="rgba(224,242,254,0.4)" stroke={colors.hema} strokeWidth={2.2} />
-              </>
-            )}
+            <PointSymbol x={p.x} y={p.y} r={r} symbol={label.symbol} color={color} tint={tint} />
           </G>
         );
       })}
@@ -122,3 +129,31 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
 }
 
 export const MarksLayer = memo(MarksLayerBase);
+
+/** Símbolo do ponto conforme a classe: a forma distingue as classes além da cor (RNF-12). */
+function PointSymbol({ x, y, r, symbol, color, tint }: { x: number; y: number; r: number; symbol: LabelSymbol; color: string; tint?: string }) {
+  const edge = tint ?? '#fff';
+  const width = tint ? 2.5 : 1.5;
+  switch (symbol) {
+    case 'anel':
+      return (
+        <>
+          <Circle cx={x} cy={y} r={r + 1.5} fill="none" stroke={edge} strokeWidth={width} />
+          <Circle cx={x} cy={y} r={r - 1} fill="rgba(255,255,255,0.35)" stroke={color} strokeWidth={2.2} />
+        </>
+      );
+    case 'quadrado':
+      return <Rect x={x - r} y={y - r} width={r * 2} height={r * 2} fill={color} stroke={edge} strokeWidth={width} />;
+    case 'triangulo':
+      return <Polygon points={`${x},${y - r - 1} ${x + r + 1},${y + r} ${x - r - 1},${y + r}`} fill={color} stroke={edge} strokeWidth={width} />;
+    case 'losango':
+      return <Polygon points={`${x},${y - r - 1} ${x + r + 1},${y} ${x},${y + r + 1} ${x - r - 1},${y}`} fill={color} stroke={edge} strokeWidth={width} />;
+    default:
+      return (
+        <>
+          <Circle cx={x} cy={y} r={r} fill={color} stroke={edge} strokeWidth={width} />
+          <Circle cx={x} cy={y} r={1.8} fill="#fff" />
+        </>
+      );
+  }
+}

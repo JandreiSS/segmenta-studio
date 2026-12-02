@@ -56,6 +56,7 @@
   "scripts": {
     "start": "expo start",
     "web": "expo start --web",
+    "build:web": "node scripts/checar-ambiente.mjs && expo export --platform web --output-dir dist",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "test": "jest",

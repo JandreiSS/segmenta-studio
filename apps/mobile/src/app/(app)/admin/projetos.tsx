@@ -10,20 +10,30 @@ import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
+import type { Project } from '@/types';
 import { newRequestId, useSubmitOnce } from '@/utils/submitGuard';
 
-// Projetos e gestores (RF-09): só o admin cria projetos e designa o gestor.
+// Projetos e gestores (RF-09, R-25): só o admin cria e edita projetos e designa ou troca o gestor.
+const STATUS_LABEL: Record<Project['status'], string> = { ativo: 'Ativo', pausado: 'Pausado', concluido: 'Encerrado' };
+const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as Project['status'][]).map((value) => ({ value, label: STATUS_LABEL[value] }));
+
 export default function ProjectsScreen() {
   const projects = useAppStore((s) => s.projects);
   const users = useAppStore((s) => s.users);
   const batches = useAppStore((s) => s.batches);
   const createProject = useAppStore((s) => s.createProject);
+  const updateProject = useAppStore((s) => s.updateProject);
   const showToast = useAppStore((s) => s.showToast);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [managerId, setManagerId] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(newRequestId);
+  const [editing, setEditing] = useState<Project | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editStatus, setEditStatus] = useState<Project['status']>('ativo');
+  const [editManagerId, setEditManagerId] = useState<string | null>(null);
 
   const managers = users.filter((u) => u.roles.includes('Gestor') && u.isActive);
   const chosen = managerId ?? managers[0]?.id ?? null;
@@ -32,6 +42,36 @@ export default function ProjectsScreen() {
     setRequestId(newRequestId());
     setOpen(true);
   };
+
+  const openEdit = (p: Project) => {
+    setEditing(p);
+    setEditName(p.name);
+    setEditDescription(p.description);
+    setEditStatus(p.status);
+    setEditManagerId(p.managerId);
+  };
+
+  const { submit: submitEdit, pending: savingEdit } = useSubmitOnce(async () => {
+    if (!editing || !editManagerId) return;
+    const result = await updateProject(editing.id, {
+      name: editName,
+      description: editDescription,
+      status: editStatus,
+      managerId: editManagerId,
+    });
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    const trocou = editManagerId !== editing.managerId;
+    showToast(trocou ? 'Projeto salvo e gestor trocado. O gestor anterior perdeu o acesso ao projeto.' : 'Projeto salvo.');
+    setEditing(null);
+  });
+
+  // O gestor atual aparece na lista mesmo se tiver sido desativado depois.
+  const editManagers = editing && !managers.some((m) => m.id === editing.managerId)
+    ? [...managers, ...users.filter((u) => u.id === editing.managerId)]
+    : managers;
 
   const { submit, pending } = useSubmitOnce(async () => {
     if (!chosen) return;
@@ -50,7 +90,7 @@ export default function ProjectsScreen() {
     <Screen maxWidth={1024}>
       <PageHeader
         title="Projetos"
-        description="Crie projetos e designe o gestor responsável por cada um."
+        description="Crie e edite projetos e designe o gestor responsável por cada um."
         actions={<Button label="Novo projeto" onPress={openCreate} />}
       />
 
@@ -92,7 +132,8 @@ export default function ProjectsScreen() {
                 </Text>
               </View>
 
-              <StatusDot label={p.status === 'ativo' ? 'Ativo' : 'Encerrado'} active={p.status === 'ativo'} />
+              <StatusDot label={STATUS_LABEL[p.status]} active={p.status === 'ativo'} />
+              <Button label="Editar" variant="outline" size="sm" onPress={() => openEdit(p)} />
             </Card>
           );
         })}
@@ -114,7 +155,7 @@ export default function ProjectsScreen() {
           label="Nome do projeto"
           value={name}
           onChangeText={setName}
-          placeholder="Estudo multicêntrico de câncer colorretal Ki-67"
+          placeholder="Ex.: Estudo de marcadores em biópsias de mama"
         />
         <TextField
           label="Descrição e protocolo"
@@ -133,6 +174,35 @@ export default function ProjectsScreen() {
           />
           <Text className="font-sans text-[13px] leading-[19.5px] text-ink-muted">
             Só gestores ativos. O gestor não avalia o próprio projeto.
+          </Text>
+        </View>
+      </Dialog>
+
+      <Dialog
+        visible={!!editing}
+        onClose={() => setEditing(null)}
+        title="Editar projeto"
+        subtitle={editing ? `${editing.code} · o código não muda.` : undefined}
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setEditing(null)} />
+            <Button label="Salvar projeto" onPress={submitEdit} loading={savingEdit} disabled={editName.trim().length < 3 || !editManagerId} />
+          </>
+        }
+      >
+        <TextField label="Nome do projeto" value={editName} onChangeText={setEditName} />
+        <TextField label="Descrição e protocolo" optional="opcional" value={editDescription} onChangeText={setEditDescription} multiline />
+        <Select label="Situação" value={editStatus} onChange={(v) => setEditStatus(v as Project['status'])} options={STATUS_OPTIONS} />
+        <View className="gap-1.5">
+          <Select
+            label="Gestor responsável"
+            value={editManagerId}
+            onChange={setEditManagerId}
+            options={editManagers.map((m) => ({ value: m.id, label: m.email, description: m.name }))}
+          />
+          <Text className="font-sans text-[13px] leading-[19.5px] text-ink-muted">
+            Um gestor por projeto. Ao trocar, o gestor anterior perde o acesso ao projeto. Quem já anotou
+            neste projeto não pode ser o gestor dele.
           </Text>
         </View>
       </Dialog>

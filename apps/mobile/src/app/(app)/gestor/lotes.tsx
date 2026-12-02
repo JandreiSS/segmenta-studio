@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import type { DocumentPickerAsset } from 'expo-document-picker';
 import { AlertTriangle, CheckCircle2, FileImage, Layers, Upload } from 'lucide-react-native';
 import { useState } from 'react';
@@ -84,7 +85,14 @@ export default function BatchesAndImagesScreen() {
     setPicked([]);
     setReports([]);
     setProgress(null);
-    showToast(`Upload concluído: ${result.uploaded.length} enviada(s), ${result.duplicates.length} duplicada(s), ${result.rejected.length} recusada(s).`);
+    // Duplicadas ou recusadas: alerta amarelo, não "concluído" (nem tudo entrou).
+    const problems = result.duplicates.length + result.rejected.length;
+    showToast(
+      problems
+        ? `Upload com avisos: ${result.uploaded.length} enviada(s), ${result.duplicates.length} duplicada(s), ${result.rejected.length} recusada(s).`
+        : `Upload concluído: ${result.uploaded.length} enviada(s).`,
+      problems ? 'warning' : 'success',
+    );
   };
 
   const withMetadata = reports.filter((r) => r.findings.length);
@@ -156,7 +164,10 @@ export default function BatchesAndImagesScreen() {
                   </View>
                 </View>
 
-                <Button label="Adicionar lâminas" variant="outline" className="min-h-[44px] w-full" onPress={() => openUpload(b.id)} />
+                <View className="gap-2.5">
+                  <Button label="Ver imagens" className="min-h-[44px] w-full" disabled={!count} onPress={() => router.push(`/gestor/lote/${b.id}`)} />
+                  <Button label="Adicionar lâminas" variant="outline" className="min-h-[44px] w-full" onPress={() => openUpload(b.id)} />
+                </View>
               </Card>
             );
           })}

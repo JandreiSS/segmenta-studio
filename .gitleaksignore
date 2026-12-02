@@ -1,0 +1,4 @@
+# Falsos positivos revisados (autorizado pelo usuário em 01/12/2026): senha de mentira no
+# teste da senha provisória (RF-04), não é segredo. Só estas duas ocorrências exatas.
+111476a590c73341f2523be469be34f287ac87bd:apps/mobile/src/data/__tests__/senhaProvisoria.test.ts:generic-api-key:18
+111476a590c73341f2523be469be34f287ac87bd:apps/mobile/src/data/__tests__/senhaProvisoria.test.ts:generic-api-key:22

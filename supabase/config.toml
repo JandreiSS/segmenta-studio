@@ -13,6 +13,12 @@ verify_jwt = false
 [functions.admin-create-user]
 verify_jwt = false
 
+[functions.admin-reset-password]
+verify_jwt = false
+
+[functions.auth-change-password]
+verify_jwt = false
+
 [functions.r2-upload-url]
 verify_jwt = false
 

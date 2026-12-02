@@ -1,9 +1,12 @@
 -- R-05 · Bloqueio sem 2FA (RF-02): sessão sem o código confirmado não enxerga dados,
 -- e o visitante sem login (anon) não tem acesso a nenhuma tabela.
+-- O 2FA está desligado por padrão (97-2fa-desligado); aqui ele é religado para provar
+-- que o mecanismo continua funcionando se voltar a ser exigido.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(11);
 select tests.criar_cenario();
+update private.app_settings set require_two_factor = true;
 
 select tests.sem_2fa(tests.uid('04'));  -- E1 logado, sem confirmar o código
 

@@ -5,21 +5,27 @@
  *
  * Modo real: abre pela RPC open_analysis (que barra análises de outros e grava
  * ANALISE_ABERTA), salva com a "versão base" para detectar outro aparelho
- * salvando ao mesmo tempo (§6.4) e guarda o rascunho no aparelho até o servidor
- * confirmar. Modo demo: usa o appStore em memória.
+ * salvando ao mesmo tempo (§6.4). Modo demo: usa o appStore em memória.
+ *
+ * R-28: o trabalho nunca se perde, mas só o "Salvar" de propósito vira versão (e log):
+ *   - rascunho no aparelho 0,4 s depois de cada mudança (persistDraft);
+ *   - rascunho no servidor por syncDraft (a tela chama no máximo a cada 30 s, ao sair e
+ *     quando a rede volta), sem versão nem log;
+ *   - ao abrir, vale o rascunho mais recente (aparelho ou servidor) feito sobre a versão atual.
  */
 import { create } from 'zustand';
 
 import { DATA_MODE } from '@/data/mode';
 import * as repo from '@/data/repo';
-import { initialPreAnnotation, preMarkNonReagents } from '@/features/anotacao/preAnnotation';
 import { getSignedImageUrl } from '@/services/cloudflare';
 import { isNetworkError } from '@/services/supabase';
-import { useAppStore } from '@/state/appStore';
+import { labelsOfImage, useAppStore } from '@/state/appStore';
 import { clearDraft, readDraft, writeDraft } from '@/storage/drafts';
 import type { AnnotationMark, MarkLabel, MarkType, RpcFailure, SaveVersionResult } from '@/types';
+import { DEFAULT_LABELS, type ProjectLabel, sortLabels } from '@/utils/classes';
 
-export type Tool = MarkType | 'select';
+/** 'segment': clique segmenta a região (polígono editável), só na web. */
+export type Tool = MarkType | 'select' | 'segment';
 export type SaveStatus = 'saved' | 'saving' | 'unsaved';
 
 const UNDO_LIMIT = 100; // RF-15 pede pelo menos 50
@@ -36,16 +42,19 @@ interface EditorState {
   activeVersion: number;
   readOnly: boolean;
   /** Pré-anotação guardada da imagem (fonte do botão "pré-marcar não reagentes"). */
-  preAnnotation: AnnotationMark[];
   undoStack: AnnotationMark[][];
   redoStack: AnnotationMark[][];
   saveStatus: SaveStatus;
   dirty: boolean;
   restoredDraft: boolean;
+  /** Há mudança que ainda não foi para o rascunho do servidor (R-28). */
+  draftPending: boolean;
   /** Outro aparelho salvou antes (VERSION_CONFLICT). */
   conflict: { serverVersion: number } | null;
   tool: Tool;
   activeLabel: MarkLabel;
+  /** Classes do projeto da análise aberta (R-24); as inativas só desenham marcações antigas. */
+  labels: ProjectLabel[];
   selectedMarkId: string | null;
 
   load: (imageId: string) => Promise<void>;
@@ -58,14 +67,26 @@ interface EditorState {
   acceptSuggestion: (id: string) => void;
   removeMark: (id: string) => void;
   setObservation: (text: string) => void;
-  preAnnotate: () => number;
+  /** Pré-marcar por exemplo: acrescenta as sugestões (tracejadas) de uma vez, num passo do desfazer. */
+  addSuggestions: (marks: Omit<AnnotationMark, 'id' | 'createdAt' | 'isAutoSuggested'>[]) => number;
+  /** Aceita todas as sugestões ainda pendentes. */
+  acceptAllSuggestions: () => number;
   undo: () => void;
   redo: () => void;
   save: () => Promise<boolean>;
+  /** Envia o rascunho ao servidor se algo mudou desde o último envio (R-28). */
+  syncDraft: () => Promise<void>;
   finalize: () => Promise<boolean>;
   restore: (versionNumber: number) => Promise<boolean>;
   resolveConflict: (keep: 'mine' | 'server') => Promise<void>;
 }
+
+/** Classes vindas do banco (open_analysis), na ordem do projeto. */
+const projectLabels = (list: { key: string; name: string; color: string; symbol: ProjectLabel['symbol']; is_active?: boolean }[] | undefined): ProjectLabel[] =>
+  list?.length ? list.map((l, i) => ({ key: l.key, name: l.name, color: l.color, symbol: l.symbol, isActive: l.is_active ?? true, sortOrder: i })) : DEFAULT_LABELS;
+/** Mantém a classe escolhida se ela ainda estiver ativa; senão, a primeira ativa. */
+const firstActive = (labels: ProjectLabel[], current: string) =>
+  labels.some((l) => l.key === current && l.isActive) ? current : (sortLabels(labels).find((l) => l.isActive)?.key ?? current);
 
 let markCounter = 0;
 const newMarkId = () => `mk_${Date.now().toString(36)}_${(markCounter++).toString(36)}`;
@@ -82,6 +103,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const { imageId, marks, observation, activeVersion, readOnly, dirty } = get();
       if (imageId && !readOnly && dirty) void writeDraft(userId(), imageId, { baseVersion: activeVersion, marks, observation });
     }, 400);
+    if (!get().readOnly) set({ draftPending: true });
   };
 
   // Toda mudança nas marcações passa por aqui: entra na pilha de desfazer.
@@ -116,7 +138,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       }
       return false;
     }
-    set({ activeVersion: res.version_number, saveStatus: 'saved', dirty: false, conflict: null, readOnly: finalized || get().readOnly });
+    // O banco apaga o rascunho do servidor junto com a versão nova (R-28).
+    set({ activeVersion: res.version_number, saveStatus: 'saved', dirty: false, draftPending: false, conflict: null, readOnly: finalized || get().readOnly });
     if (imageId) await clearDraft(userId(), imageId);
     await patchAnalysis(res.version_number, finalized);
     return true;
@@ -143,33 +166,35 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     observation: '',
     activeVersion: 0,
     readOnly: false,
-    preAnnotation: [],
     undoStack: [],
     redoStack: [],
     saveStatus: 'saved',
     dirty: false,
     restoredDraft: false,
+    draftPending: false,
     conflict: null,
     tool: 'point',
     activeLabel: 'reagente',
+    labels: DEFAULT_LABELS,
     selectedMarkId: null,
 
     load: async (imageId) => {
       const app = useAppStore.getState();
       const analysis = app.analyses.find((a) => a.imageId === imageId && a.evaluatorId === app.currentUser?.id);
       const image = app.images.find((i) => i.id === imageId);
-      const base = { imageId, undoStack: [], redoStack: [], saveStatus: 'saved' as SaveStatus, dirty: false, selectedMarkId: null, conflict: null, restoredDraft: false, loadError: null };
+      const base = { imageId, undoStack: [], redoStack: [], saveStatus: 'saved' as SaveStatus, dirty: false, draftPending: false, selectedMarkId: null, conflict: null, restoredDraft: false, loadError: null };
 
       if (!real) {
         set({
           ...base,
           analysisId: analysis?.id ?? null,
           imageUrl: image?.imageUrl ?? null,
-          marks: analysis ? analysis.marks : initialPreAnnotation(imageId), // RF-18
+          marks: analysis ? analysis.marks : [],
           observation: analysis?.observation ?? '',
           activeVersion: analysis?.currentVersion ?? 0,
           readOnly: analysis?.status === 'finalizada',
-          preAnnotation: [],
+          labels: labelsOfImage(app, imageId),
+          activeLabel: firstActive(labelsOfImage(app, imageId), get().activeLabel),
           loading: false,
         });
       } else {
@@ -184,19 +209,21 @@ export const useEditorStore = create<EditorState>()((set, get) => {
             set({ loading: false, loadError: 'Análise não encontrada.' });
             return;
           }
-          const [url, pre, history] = await Promise.all([
+          // A pré-anotação automática por cor (específica do Ki-67) saiu do fluxo: a análise
+          // abre vazia e o avaliador usa o "pré-marcar por exemplo" quando quiser.
+          const [url, history] = await Promise.all([
             getSignedImageUrl(res.image.image_version_id, 'preview').catch(() => null),
-            res.pre_annotation ? Promise.resolve(res.pre_annotation as unknown as AnnotationMark[]) : repo.loadPreAnnotation(res.image.image_version_id).catch(() => []),
             repo.loadHistory(analysis.id).catch(() => analysis.history),
           ]);
           useAppStore.setState((s) => ({ analyses: s.analyses.map((a) => (a.id === analysis.id ? { ...a, history } : a)) }));
           set({
             imageUrl: url,
-            marks: (res.latest_version?.marks as unknown as AnnotationMark[] | undefined) ?? pre, // RF-18: abre pré-anotada
+            marks: (res.latest_version?.marks as unknown as AnnotationMark[] | undefined) ?? [],
             observation: res.latest_version?.observation ?? '',
             activeVersion: res.analysis.current_version,
             readOnly: res.analysis.read_only,
-            preAnnotation: pre,
+            labels: projectLabels(res.labels),
+            activeLabel: firstActive(projectLabels(res.labels), get().activeLabel),
             loading: false,
           });
         } catch (e) {
@@ -205,10 +232,23 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         }
       }
 
-      // Rascunho guardado no aparelho e ainda não confirmado pelo servidor.
-      const draft = await readDraft(userId(), imageId);
-      if (draft && !get().readOnly && draft.baseVersion === get().activeVersion) {
-        set({ marks: draft.marks, observation: draft.observation, dirty: true, saveStatus: 'unsaved', restoredDraft: true });
+      // Rascunho ainda não salvo de propósito: vale o mais recente entre o do aparelho e o
+      // do servidor (R-28), desde que feito sobre a versão que acabou de abrir.
+      if (get().readOnly) return;
+      const local = await readDraft(userId(), imageId);
+      const server = real && get().analysisId ? await repo.getDraft(get().analysisId!).catch(() => null) : null;
+      type Candidate = { marks: AnnotationMark[]; observation: string; base: number; at: string; fromServer: boolean };
+      const candidates: Candidate[] = [];
+      if (local) candidates.push({ marks: local.marks, observation: local.observation, base: local.baseVersion, at: local.updatedAt, fromServer: false });
+      if (server?.ok && server.draft) {
+        candidates.push({ marks: (server.marks ?? []) as AnnotationMark[], observation: server.observation ?? '',
+                          base: server.base_version ?? -1, at: server.updated_at ?? '', fromServer: true });
+      }
+      const usable = candidates.filter((d) => d.base === get().activeVersion);
+      const draft = usable.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+      if (draft) {
+        set({ marks: draft.marks, observation: draft.observation, dirty: true, saveStatus: 'unsaved', restoredDraft: true,
+              draftPending: !draft.fromServer });
       }
     },
 
@@ -232,15 +272,23 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       set({ observation: observation.slice(0, 2000), dirty: true, saveStatus: 'unsaved' });
       persistDraft();
     },
-    preAnnotate: () => {
-      const { imageId, marks, preAnnotation } = get();
-      if (!imageId) return 0;
-      const added = real
-        ? preAnnotation.filter((p) => p.label === 'nao_reagente' && !marks.some((m) => m.id === p.id || Math.hypot(m.x - p.x, m.y - p.y) < 1))
-            .map((p) => ({ ...p, isAutoSuggested: true, origin: 'pre_anotacao' as const }))
-        : preMarkNonReagents(imageId, marks);
-      if (added.length) commit([...marks, ...added]);
+    addSuggestions: (suggestions) => {
+      if (get().readOnly || !suggestions.length) return 0;
+      const now = new Date().toISOString();
+      const added = suggestions.map((m, k) => ({
+        ...m,
+        id: `sug_${Date.now().toString(36)}_${k}`,
+        createdAt: now,
+        isAutoSuggested: true,
+        origin: 'pre_anotacao' as const,
+      }));
+      commit([...get().marks, ...added]);
       return added.length;
+    },
+    acceptAllSuggestions: () => {
+      const pending = get().marks.filter((m) => m.isAutoSuggested).length;
+      if (pending) commit(get().marks.map((m) => (m.isAutoSuggested ? { ...m, isAutoSuggested: false } : m)));
+      return pending;
     },
     undo: () => {
       const { undoStack, redoStack, marks } = get();
@@ -275,6 +323,20 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       set(result.ok ? { activeVersion: result.version, saveStatus: changed ? 'unsaved' : 'saved', dirty: changed } : { saveStatus: 'unsaved' });
       if (!result.ok) useAppStore.getState().showToast(result.error);
       return result.ok;
+    },
+    syncDraft: async () => {
+      const { analysisId, marks, observation, activeVersion, readOnly, conflict, draftPending } = get();
+      if (!real || !analysisId || readOnly || conflict || !draftPending) return;
+      set({ draftPending: false });
+      try {
+        const res = await repo.saveDraft(analysisId, activeVersion, marks, observation);
+        // Mudou algo durante o envio: fica pendente para a próxima vez.
+        if (!res.ok || get().marks !== marks || get().observation !== observation) set({ draftPending: !!res.ok || get().draftPending });
+      } catch (e) {
+        set({ draftPending: true });
+        // Sem rede: o rascunho está no aparelho e vai ao servidor quando a conexão voltar.
+        if (!isNetworkError(e)) console.warn('rascunho no servidor falhou', e);
+      }
     },
     finalize: async () => {
       const { imageId, analysisId, marks, observation, activeVersion } = get();
@@ -330,6 +392,8 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         await get().save();
       } else {
         await clearDraft(userId(), imageId);
+        const { analysisId } = get();
+        if (real && analysisId) await repo.discardDraft(analysisId).catch(() => undefined);
         await get().load(imageId);
       }
     },

@@ -4,6 +4,8 @@
 
 **Neste documento:** [1. Problema e público](#1-problema-e-público) · [2. Objetivos](#2-objetivos) · [3. Papéis](#3-papéis) · [4. Escopo por fase](#4-escopo-por-fase) · [5. Requisitos funcionais](#5-requisitos-funcionais) · [6. Cenários críticos](#6-cenários-críticos) · [7. Requisitos não funcionais](#7-requisitos-não-funcionais) · [8. Privacidade e LGPD](#8-privacidade-e-lgpd) · [9. Regras de negócio](#9-regras-de-negócio) · [10. Fora do escopo](#10-fora-do-escopo) · [11. Perguntas em aberto](#11-perguntas-em-aberto) · [12. Glossário](#12-glossário)
 
+> **Mudança de rumo (01/12/2026, R-09 e R-24).** O sistema passou a ser **genérico** (Segmenta Studio): o Ki-67 é um dos projetos, não a aplicação. Cada projeto define as próprias classes de marcação (até 20 ativas), o app **não calcula nem mostra índice** e tudo usa a **contagem de cada classe**. O texto abaixo ainda descreve o estudo de Ki-67 como exemplo; os requisitos RF-12, RF-17, RF-19, RF-31 e RF-40 foram revistos.
+
 ---
 
 ## 1. Problema e público
@@ -58,10 +60,10 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 
 | ID | Requisito | Fase | Critério de aceitação |
 | --- | --- | --- | --- |
-| RF-01 | Login com e-mail e senha; nenhuma imagem acessível só por link | MVP | Credenciais válidas levam ao passo do código (RF-02); inválidas mostram uma mensagem genérica, sem dizer qual campo errou. Abrir a URL de uma imagem ou de uma rota interna sem sessão devolve 401 e o app redireciona para o login. |
-| RF-02 | Segundo fator por código enviado ao e-mail | MVP | Depois da senha correta chega ao e-mail cadastrado um código de 6 dígitos válido por 10 min. Código certo cria a sessão; código errado, expirado ou na 5ª tentativa é recusado e exige novo envio. |
+| RF-01 | Login com e-mail e senha; nenhuma imagem acessível só por link | MVP | Credenciais válidas abrem a sessão (o passo do código do RF-02 está desligado); inválidas mostram uma mensagem genérica, sem dizer qual campo errou. Abrir a URL de uma imagem ou de uma rota interna sem sessão devolve 401 e o app redireciona para o login. |
+| RF-02 | Segundo fator por código enviado ao e-mail. **Desligado em 30/11/2026, a pedido do professor**: a opção `require_two_factor` fica `false` e o login vale logo após a senha. O mecanismo continua no sistema e volta trocando a opção | MVP | Com a opção desligada: senha correta abre a sessão, sem código, e o RLS de cada papel vale igual. Com a opção ligada: depois da senha chega ao e-mail cadastrado um código de 6 dígitos válido por 10 min; código certo cria a sessão; código errado, expirado ou na 5ª tentativa é recusado e exige novo envio. |
 | RF-03 | Recuperação de senha por e-mail | MVP | "Esqueci a senha" envia um link de uso único válido por 30 min. A resposta na tela é a mesma para e-mail cadastrado ou não. Ao redefinir, todas as sessões abertas do usuário são encerradas. |
-| RF-04 | Sem autocadastro: só o admin cria contas | MVP | Não existe tela nem rota pública de cadastro; `POST /usuarios` feito por quem não é admin retorna 403. |
+| RF-04 | Sem autocadastro: só o admin cria contas | MVP | Não existe tela nem rota pública de cadastro; `POST /usuarios` feito por quem não é admin retorna 403. (01/12) O admin escolhe o primeiro acesso: **senha provisória** gerada pelo sistema e mostrada uma única vez (a pessoa cria a própria senha no primeiro login e, até lá, nada é liberado) ou **convite por e-mail**. O admin pode gerar uma nova senha provisória. |
 | RF-05 | Sessão expira por inatividade | MVP | Após 30 min sem requisições a sessão é invalidada no servidor e o app volta ao login, preservando o rascunho local da análise que estava aberta. |
 
 ### 5.2 Usuários, projetos e imagens
@@ -71,24 +73,24 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 | RF-06 | Criar, editar e desativar usuários, sem exclusão, para preservar o histórico (admin) | MVP | Não há botão de excluir nem rota `DELETE`. Usuário desativado não consegue entrar, mas suas análises e logs continuam guardados. O usuário novo recebe e-mail para definir a própria senha; o admin nunca vê nem escolhe a senha. |
 | RF-07 | Atribuir papéis (admin) | MVP | O admin marca um ou mais papéis: admin, gestor, avaliador e validador. A mudança vale na próxima requisição do usuário e gera registro no log. |
 | RF-08 | Upload de imagens individual e em lote (gestor) | MVP | O gestor envia 1 arquivo ou vários de uma vez (JPG, PNG ou TIFF, até 50 MB cada) para um lote do próprio projeto. Ao final o app mostra quantos foram enviados, quantos eram duplicados e quantos foram recusados, com o motivo. |
-| RF-09 | Organizar imagens em projetos (estudos) e lotes | MVP | O admin cria o projeto e designa o gestor; o gestor cria os lotes. Toda imagem pertence a exatamente um lote, todo lote a um projeto, e as listas filtram por projeto e lote. O gestor só enxerga os próprios projetos. |
-| RF-10 | Atribuir imagens ou lotes a avaliadores (gestor) | MVP | Atribuir um lote cria uma análise `PENDENTE` para cada par (imagem, avaliador). Repetir a mesma atribuição não duplica análises, e o sistema recusa atribuir a imagem ao gestor do próprio projeto (RN-07). |
+| RF-09 | Organizar imagens em projetos (estudos) e lotes | MVP | O admin cria e **edita** o projeto (nome, descrição e situação: ativo, pausado ou encerrado) e designa ou **troca** o gestor, sempre um só por projeto (R-25). Na troca, o gestor anterior perde o acesso, quem já anotou no projeto não pode virar gestor dele (RN-07) e a troca entra no log. O gestor cria os lotes. Toda imagem pertence a exatamente um lote, todo lote a um projeto, e as listas filtram por projeto e lote. O gestor só enxerga os próprios projetos. Na tela **Imagens do lote** o gestor vê cada imagem (miniatura, situação, avaliadores), edita órgão e aumento (antes e depois no log) e **retira** imagens com motivo: nada é apagado, só vale enquanto ninguém começou a analisar (nem rascunho), as análises pendentes são canceladas e a imagem não recebe mais atribuições (01/12/2026). |
+| RF-10 | Atribuir imagens ou lotes a avaliadores (gestor) | MVP | Só avaliadores da **equipe do projeto** recebem imagens (R-27, RN-12); o gestor monta a equipe na tela Equipe. Atribuir um lote cria uma análise `PENDENTE` para cada par (imagem, avaliador). Repetir a mesma atribuição não duplica análises, e o sistema recusa atribuir a imagem ao gestor do próprio projeto (RN-07). |
 | RF-11 | Imagem original imutável, registrada com hash SHA-256 | MVP | O hash é calculado no upload e guardado. Não existe rota que sobrescreva o arquivo, e o hash recalculado de qualquer original confere com o guardado. Arquivo com hash já cadastrado é recusado como duplicado. |
 
 ### 5.3 Anotação (avaliador)
 
 | ID | Requisito | Fase | Critério de aceitação |
 | --- | --- | --- | --- |
-| RF-12 | Marcação por ponto; cada ponto recebe uma label (ex.: reagente, não reagente) | MVP | Um toque ou clique cria um ponto com a label ativa. O ponto aparece com a cor **e o símbolo** da label e é salvo em coordenadas de pixel da imagem original. No MVP as labels "reagente" e "não reagente" vêm do seed. |
+| RF-12 | Marcação por ponto; cada ponto recebe uma label (ex.: reagente, não reagente) | MVP | Um toque ou clique cria um ponto com a label ativa. O ponto aparece com a cor **e o símbolo** da label e é salvo em coordenadas de pixel da imagem original. No MVP as labels "reagente" e "não reagente" vêm do seed. (R-24) As classes são do projeto: o admin e o gestor criam, renomeiam, recolorem, trocam o símbolo, reordenam e desativam na tela Classes; os atalhos 1 a 9 seguem a ordem do projeto. |
 | RF-13 | Detecção por bounding box | MVP | Arrastar com a ferramenta caixa cria um retângulo com label, que pode ser movido, redimensionado e excluído e é exportado como `rectangle` no formato do Labelme. |
 | RF-14 | Segmentação por polígono | MVP | Toques ou cliques sucessivos criam vértices, e o polígono só fecha com 3 vértices ou mais. É exportado como `polygon` no formato do Labelme. |
 | RF-15 | Zoom, pan, desfazer/refazer, editar e excluir marcações; pinça e toque no mobile | MVP | Web: roda do mouse dá zoom e espaço + arrastar move. Celular: pinça dá zoom e dois dedos movem. Desfazer e refazer cobrem pelo menos as últimas 50 ações. Mover, trocar a label e excluir uma marcação funcionam nas três plataformas. |
 | RF-16 | Marcar quais núcleos são reagentes | MVP | Atendido pelo RF-12 com a label "reagente". Trocar a label de uma marcação existente é uma ação que pode ser desfeita. |
-| RF-17 | Botão "pré-marcar não reagentes" (núcleos azul-claros) para o avaliador revisar | MVP | O botão cria pontos "não reagente" com origem `pre_anotacao` sobre os núcleos azul-claros encontrados por limiar de cor. Nenhum ponto automático é salvo sem passar pela revisão, e cada ponto aceito, movido ou removido fica registrado. |
-| RF-18 | Imagem abre já pré-anotada por padrão; avaliador aceita, corrige ou remove | MVP | Ao abrir uma análise `PENDENTE`, as marcações automáticas da imagem aparecem diferentes das manuais (contorno tracejado), e aceitar, corrigir ou remover cada uma é registrado (premissa da [Q2](#11-perguntas-em-aberto)). Todos os avaliadores da imagem recebem a mesma pré-anotação. |
-| RF-19 | Contagem por label e cálculo automático do índice Ki-67 | MVP | O painel mostra a contagem por label e o índice (fórmula abaixo) com uma casa decimal, atualizado a cada marcação. Sem nenhum núcleo contado exibe "—" em vez de dividir por zero. |
+| RF-17 | Botão "pré-marcar [classe ativa]" por exemplo, para o avaliador revisar | MVP | Genérico (01/12/2026): o avaliador marca um ou mais exemplos da classe ativa e o botão acha na imagem as regiões de cor e tamanho parecidos, criando sugestões com origem `pre_anotacao` (polígono ou ponto, no formato dos exemplos). Sem exemplo, o botão fica desabilitado. Nenhuma sugestão é salva sem passar pela revisão (aceitar uma a uma ou todas), e cada uma aceita, movida ou removida fica registrada. Só na web (lê os pixels). Substitui o limiar fixo de azul-claro, que só servia ao Ki-67. |
+| RF-18 | ~~Imagem abre já pré-anotada por padrão~~ (suspenso em 01/12/2026) | — | A pré-anotação automática no upload era o limiar de azul-claro, específico do Ki-67, e saiu do fluxo com o sistema genérico: a análise abre vazia e as sugestões vêm do RF-17, sempre tracejadas até o avaliador aceitar. A coluna `image_versions.pre_annotation` continua no banco, sem uso. Se o professor quiser algo automático por projeto, o caminho é guardar os exemplos como "receita" da classe. |
+| RF-19 | Contagem por classe do projeto (revisado no R-09: sem índice) | MVP | O painel mostra uma linha por classe ativa do projeto, com a quantidade e o percentual do total, atualizados a cada marcação. O servidor recalcula a contagem de cada classe ao salvar (`class_counts`) e nunca confia nos totais enviados pelo app. Nenhum índice é calculado. |
 | RF-20 | Campo de observação livre por imagem | MVP | Texto de até 2.000 caracteres, salvo junto com a versão da análise e visível só ao autor, aos validadores e ao gestor do projeto. |
-| RF-21 | Salvamento automático e ação de "finalizar análise" | MVP | Toda alteração chega ao servidor em até 10 s sem ação do usuário, e o indicador mostra "Salvo" ou "Não salvo". "Finalizar" pede confirmação, muda o status para `FINALIZADA` e bloqueia novas edições. |
+| RF-21 | Salvamento automático do rascunho, "Salvar versão" e "finalizar análise" | MVP | (Revisado no R-28.) Toda alteração fica guardada como **rascunho** sem ação do usuário: no aparelho na hora, e no servidor em até 30 s. O rascunho não cria versão nem entra no log de auditoria; só "Salvar versão" e "Finalizar" criam versão e registro. O indicador mostra "Salvo · vN" ou "Rascunho guardado · falta salvar". "Finalizar" pede confirmação, muda o status para `FINALIZADA` e bloqueia novas edições. |
 
 Índice usado no RF-19, na comparação (RF-31) e no CSV do RF-40:
 
@@ -118,8 +120,8 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 | ID | Requisito | Fase | Critério de aceitação |
 | --- | --- | --- | --- |
 | RF-29 | Cada imagem é anotada por N avaliadores independentes, com N definido pelo gestor em cada lote (não fixo em 3) | MVP | O gestor define N ao criar o lote (padrão 3, mínimo 1). Cada imagem só pode ser atribuída a exatamente N avaliadores distintos, e uma atribuição além de N é recusada. Lotes com N maior ou igual a 2 vão para comparação. |
-| RF-30 | Visão comparativa (sobreposição ou lado a lado), só para validador e gestor | MVP | O validador vê as N análises finalizadas lado a lado ou sobrepostas, identificadas por letras (A, B, C...) sem o nome de quem anotou. Um avaliador que acessa a rota recebe 403. |
-| RF-31 | Métricas de concordância (diferença de índice, concordância por ponto) | MVP | A tela mostra o índice de cada análise, a diferença entre o maior e o menor, em pontos percentuais, e o percentual de marcações que coincidem entre as análises dentro de uma tolerância em pixels. |
+| RF-30 | Visão comparativa (sobreposição ou lado a lado), só para validador e gestor | MVP | O validador vê as N análises finalizadas lado a lado ou sobrepostas, identificadas por letras (A, B, C...) sem o nome de quem anotou. Um avaliador que acessa a rota recebe 403. (R-27) As análises de quem saiu da equipe aparecem marcadas ("Avaliador saiu do projeto"); a que o gestor excluir, com justificativa, aparece como "Não conta", fica fora das métricas e não pode ser adotada. |
+| RF-31 | Concordância entre as análises (revisado no R-09) | MVP | A comparação mostra a contagem por classe de cada análise, a concordância espacial (marcações da mesma classe no mesmo lugar, tolerância de 3,5%), o número de marcações em consenso e o mapa de divergências. O validador fecha adotando uma análise ou gravando o consenso: as marcações em que todas as análises que contam concordam. |
 | RF-32 | Registro do resultado validado ou de consenso | MVP | O validador escolhe uma das análises ou registra um consenso com justificativa. O resultado fica imutável, com autor e data/hora, e a imagem passa para `VALIDADA`. |
 
 ### 5.7 Versionamento (estilo GitHub)
@@ -143,7 +145,7 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 
 | ID | Requisito | Fase | Critério de aceitação |
 | --- | --- | --- | --- |
-| RF-40 | Exportar anotações em JSON no formato do Labelme e relatório CSV com contagens e índice por imagem (gestor) | MVP | A exportação de um lote gera um JSON por imagem e análise no formato do Labelme, com pontos, caixas e polígonos, que abre no Labelme sem erro, e um CSV com imagem, avaliador, contagem por label e índice. Toda exportação vai para o log. |
+| RF-40 | Exportar anotações em JSON no formato do Labelme e relatório CSV com a contagem de cada classe (gestor) | MVP | O JSON do Labelme usa o nome da classe do projeto em cada forma. O CSV tem uma coluna por classe do projeto e o total; nenhuma coluna de índice (R-09). Toda exportação entra no log. |
 
 ### 5.10 Requisitos derivados
 
@@ -152,7 +154,7 @@ Não estavam numerados no levantamento, mas decorrem dele.
 | ID | Requisito | Origem | Fase | Critério de aceitação |
 | --- | --- | --- | --- | --- |
 | RF-41 | Configurar labels: nome, cor, símbolo e papel no índice (positivo, negativo ou fora da contagem) | Tabela de papéis ("configurar labels") e [Q4](#11-perguntas-em-aberto) | F2 | O gestor cria e edita as labels do projeto. Uma label já usada só pode ser desativada, e o índice passa a considerar o papel de cada label. |
-| RF-42 | Reabrir análise finalizada | Regra de negócio RN-04 (*a confirmar*) | F2 | Só o gestor do projeto reabre, com justificativa obrigatória. A reabertura cria uma versão do tipo `REABERTURA`, volta o status para `EM_ANDAMENTO` e gera log. |
+| RF-42 | Reabrir análise finalizada (R-30) | Regra de negócio RN-04 | MVP | O avaliador pede a reavaliação com motivo; só o gestor do projeto aprova ou recusa (recusar exige justificativa). Aprovar cria uma versão do tipo reabertura, volta a análise para em andamento e tira a imagem da validação até a nova finalização; a versão finalizada original fica intacta e o gestor compara as duas finalizações. Imagem com resultado validado não reabre. Pedido, decisão e nova finalização entram no log. |
 
 ## 6. Cenários críticos
 
@@ -206,7 +208,7 @@ O app é cross-platform: uma base de código para web, Android e iOS, com o mesm
 
 ## 8. Privacidade e LGPD
 
-Que dado pessoal o app guarda, onde guarda e por quanto tempo:
+Que dado pessoal o app guarda, onde guarda e por quanto tempo. O inventário completo, os operadores, os riscos e as perguntas sobre prazos estão em [07 · Privacidade e LGPD](07-privacidade-lgpd.md) (R-16); os prazos abaixo ainda dependem da validação do professor.
 
 | Dado | De quem | Onde fica | Por quanto tempo | Observação |
 | --- | --- | --- | --- | --- |
@@ -298,3 +300,4 @@ Estas decisões mudam escopo ou arquitetura. Enquanto não forem fechadas com o 
 | 0.2 | 07/10/2026 | Banco no Supabase: LGPD (onde ficam os dados), backup (RNF-09) e Q9 parcialmente decidida. |
 | 0.3 | 07/10/2026 | Retorno do professor: papel "avaliador" no lugar de "patologista", novo papel de gestor do projeto, N avaliadores por imagem, pré-anotação, caixas, polígonos, índice e comparação no MVP, COCO removido, imagens no Cloudflare R2 e cenários críticos em tabela. |
 | 0.4 | 19/10/2026 | Alinhado ao código: regras no banco do Supabase em vez de uma API própria (RF-28, RF-38 e cenários), senhas e sessão pelo Supabase Auth (RNF-06 e LGPD), Expo SDK 58, Q9 e Q10 atualizadas. |
+| 0.5 | 01/12/2026 | RF-09 com a tela Imagens do lote (editar e retirar); RF-17 vira "pré-marcar por exemplo" genérico; RF-18 suspenso. |

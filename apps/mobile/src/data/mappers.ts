@@ -40,6 +40,7 @@ export function toUser(p: DbProfile): User {
     institution: p.institution ?? undefined,
     createdAt: p.created_at,
     lastLogin: p.last_login_at ?? undefined,
+    mustChangePassword: p.must_change_password ?? false,
   };
 }
 
@@ -110,6 +111,8 @@ export function toImage(i: DbImage, x: ImageExtras): ImageItem {
     requiredEvaluatorsCount: x.batch?.n ?? 1,
     status: toImageStatus(i.status, x.anyStarted),
     consensusResult: x.consensus,
+    withdrawnAt: i.withdrawn_at ?? undefined,
+    withdrawReason: i.withdraw_reason ?? undefined,
   };
 }
 
@@ -129,10 +132,10 @@ export interface ProjectAnalysisRow {
   project_id: string;
   marks: AnnotationMark[] | null;
   observation: string | null;
-  reagents_count: number | null;
-  non_reagents_count: number | null;
-  ki67_index: number | null;
+  class_counts: Record<string, number> | null;
   content_sha256: string | null;
+  /** R-30 */
+  reevaluated?: boolean | null;
 }
 
 export function toAnalysis(r: ProjectAnalysisRow, history: AnalysisVersion[] = []): EvaluatorAnalysis {
@@ -149,6 +152,7 @@ export function toAnalysis(r: ProjectAnalysisRow, history: AnalysisVersion[] = [
     observation: r.observation ?? '',
     history,
     hashSHA256: r.content_sha256 ?? '—',
+    reevaluated: !!r.reevaluated,
   };
 }
 
@@ -157,9 +161,8 @@ export function toVersion(v: DbAnalysisVersion): AnalysisVersion {
     versionNumber: v.version_number,
     createdAt: v.created_at,
     savedBy: v.device,
-    reagentsCount: v.reagents_count,
-    nonReagentsCount: v.non_reagents_count,
-    ki67Index: v.ki67_index === null ? null : Number(v.ki67_index),
+    classCounts: v.class_counts ?? {},
+    kind: v.kind,
     marks: v.marks as unknown as AnnotationMark[],
     observation: v.observation,
   };
@@ -172,16 +175,11 @@ export function toConsensus(c: Omit<DbConsensusResult, 'validator_id' | 'adopted
     validatorId: c.validator_id ?? '',
     validatorName: users.find((u) => u.id === c.validator_id)?.name ?? 'Validador',
     adoptedAnalysisCode: c.kind === 'escolha' ? `Análise ${c.adopted_blind_code} adotada` : 'Consenso',
-    consensusKi67: Number(c.consensus_ki67),
-    reagentsCount: c.reagents_count ?? 0,
-    nonReagentsCount: c.non_reagents_count ?? 0,
+    classCounts: c.class_counts ?? {},
     justification: c.justification,
     frozenAt: c.frozen_at,
     isImmutable: true,
     hashSHA256: c.content_sha256,
-    iccScore: Number(c.icc_score ?? 0),
-    divergenceDeltaPP: Number(c.divergence_delta_pp ?? 0),
-    spatialAgreementPct: Number(c.spatial_agreement_pct ?? 0),
   };
 }
 
@@ -201,7 +199,25 @@ function describe(details: Record<string, unknown>): string | undefined {
   return entries.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' · ');
 }
 
+const SYMBOL_NAME: Record<string, string> = { circulo: 'círculo', anel: 'anel', quadrado: 'quadrado', triangulo: 'triângulo', losango: 'losango' };
+
+/** R-24: mudanças de classe em texto claro, com o antes e o depois. */
+function describeLabelChange(d: Record<string, unknown>): string {
+  const antes = (d.antes ?? {}) as Record<string, string>;
+  const depois = (d.depois ?? {}) as Record<string, string>;
+  const parts = [`Classe ${String(d.classe ?? '')}`];
+  if (!d.antes && depois.name) parts.push(`Nome: ${depois.name}`, `Cor: ${depois.color}`, `Símbolo: ${SYMBOL_NAME[depois.symbol] ?? depois.symbol}`);
+  if (antes.name !== undefined && antes.name !== depois.name) parts.push(`Nome: ${antes.name} → ${depois.name}`);
+  if (antes.color !== undefined && antes.color !== depois.color) parts.push(`Cor: ${antes.color} → ${depois.color}`);
+  if (antes.symbol !== undefined && antes.symbol !== depois.symbol) {
+    parts.push(`Símbolo: ${SYMBOL_NAME[antes.symbol] ?? antes.symbol} → ${SYMBOL_NAME[depois.symbol] ?? depois.symbol}`);
+  }
+  if (d.nome && !d.antes && !d.depois) parts.push(String(d.nome));
+  return parts.join(' · ');
+}
+
 export function toAuditLog(l: DbAuditLog): AuditLog {
+  const isLabel = l.action.startsWith('CLASSE_');
   return {
     id: String(l.id),
     userId: l.user_id ?? 'system',
@@ -213,7 +229,9 @@ export function toAuditLog(l: DbAuditLog): AuditLog {
     device: l.device ?? '—',
     imageId: l.image_id ?? undefined,
     batchId: l.batch_id ?? undefined,
+    projectId: l.project_id ?? undefined,
     hashSHA256: l.hash,
-    details: describe(l.details),
+    details: isLabel ? describeLabelChange(l.details ?? {}) : describe(l.details),
+    highlight: (l.details as Record<string, unknown> | null)?.destaque === true,
   };
 }

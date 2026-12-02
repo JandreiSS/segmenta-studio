@@ -10,10 +10,8 @@ import { TextField } from '@/components/ui/Field';
 import { Grid } from '@/components/ui/Grid';
 import { Screen } from '@/components/ui/Screen';
 import { useRefreshOnFocus } from '@/features/sessao/useRefreshOnFocus';
-import { iccLabel } from '@/features/validacao/comparison';
 import { useValidationQueue } from '@/features/validacao/useValidation';
 import { useAppStore } from '@/state/appStore';
-import { formatKi67 } from '@/utils/ki67';
 
 /**
  * Fila de validação (RF-30): só imagens com as N análises finalizadas (RN-05)
@@ -53,12 +51,8 @@ export default function ValidationQueue() {
         />
       ) : (
         <Grid cols={{ base: 1, md: 2 }} gap={20}>
-          {shown.map(({ img, finalized, metrics }) => {
+          {shown.map(({ img, finalized }) => {
             const validated = img.status === 'validada';
-            const medianValue =
-              validated && img.consensusResult ? formatKi67(img.consensusResult.consensusKi67) : formatKi67(metrics.median);
-            const deltaText = `Δ ${String(metrics.deltaPP).replace('.', ',')} p.p.`;
-            const iccText = `${metrics.iccEstimate.toFixed(2).replace('.', ',')} · ${iccLabel(metrics.iccEstimate)}`;
 
             return (
               <Card key={img.id} className="h-full justify-between overflow-hidden p-0">
@@ -90,9 +84,8 @@ export default function ValidationQueue() {
                     </View>
 
                     <View>
-                      <KeyValue label="Ki-67 mediano" value={medianValue} bordered />
-                      <KeyValue label="Divergência máxima" value={deltaText} bordered />
-                      <KeyValue label="ICC estimado" value={iccText} />
+                      <KeyValue label="Análises finalizadas" value={`${finalized} de ${img.requiredEvaluatorsCount}`} bordered />
+                      <KeyValue label="Material" value={img.organ} />
                     </View>
 
                     <Button

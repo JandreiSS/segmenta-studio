@@ -94,9 +94,6 @@ export default function LoginScreen() {
 
         <View className="mt-2 gap-3.5">
           <Button label="Continuar" size="lg" className="w-full" onPress={submit} loading={loading} />
-          <Text className="text-center font-sans text-[13px] leading-[19.5px] text-ink-muted">
-            Você receberá um código de verificação por e-mail.
-          </Text>
         </View>
 
         {isDemo ? (

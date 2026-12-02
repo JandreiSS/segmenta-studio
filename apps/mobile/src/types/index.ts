@@ -15,10 +15,13 @@ export interface User {
   institution?: string;
   createdAt: string;
   lastLogin?: string;
+  /** Senha provisória: precisa trocar no primeiro login (RF-04). */
+  mustChangePassword?: boolean;
 }
 
 export type MarkType = 'point' | 'box' | 'polygon';
-export type MarkLabel = 'reagente' | 'nao_reagente'; // reagente = DAB brown (●), nao_reagente = Hematoxylin blue (○)
+/** Chave de uma classe do projeto (R-24), ex.: 'reagente', 'mitose'. Ver src/utils/classes.ts. */
+export type MarkLabel = string;
 
 export interface AnnotationMark {
   id: string;
@@ -42,9 +45,10 @@ export interface AnalysisVersion {
   versionNumber: number;
   createdAt: string;
   savedBy: string; // Evaluator pseudonym or blind ID
-  reagentsCount: number;
-  nonReagentsCount: number;
-  ki67Index: number | null;
+  /** Contagem de cada classe (R-09): { chave_da_classe: quantidade }. */
+  classCounts: Record<string, number>;
+  /** Tipo da versão: salva, finalização, reabertura (R-30) ou restauração. */
+  kind?: 'autosave' | 'manual' | 'finalizacao' | 'restauracao' | 'reabertura';
   marks: AnnotationMark[];
   observation: string;
 }
@@ -64,6 +68,18 @@ export interface EvaluatorAnalysis {
   observation: string;
   history: AnalysisVersion[];
   hashSHA256: string;
+  /** R-30: já foi reavaliada (pedido aprovado). */
+  reevaluated?: boolean;
+  /** R-30: o pedido de reavaliação mais recente. */
+  reevaluation?: ReevaluationInfo;
+}
+
+export interface ReevaluationInfo {
+  id: string;
+  status: 'pendente' | 'aprovado' | 'recusado';
+  reason: string;
+  requestedAt: string;
+  decisionNote?: string;
 }
 
 export interface ImageItem {
@@ -81,6 +97,9 @@ export interface ImageItem {
   requiredEvaluatorsCount: number; // N, default 3
   status: 'pendente' | 'em_andamento' | 'pronta_para_validacao' | 'validada';
   consensusResult?: ConsensusResult;
+  /** Retirada do lote pelo gestor (nada é apagado). */
+  withdrawnAt?: string;
+  withdrawReason?: string;
 }
 
 export interface ConsensusResult {
@@ -89,16 +108,12 @@ export interface ConsensusResult {
   validatorId: string;
   validatorName: string;
   adoptedAnalysisCode?: string; // e.g. "Análise A" or "Consenso Fisionado"
-  consensusKi67: number;
-  reagentsCount: number;
-  nonReagentsCount: number;
+  /** Contagem de cada classe no resultado (R-09). */
+  classCounts: Record<string, number>;
   justification: string;
   frozenAt: string;
   isImmutable: boolean;
   hashSHA256: string;
-  iccScore: number;
-  divergenceDeltaPP: number;
-  spatialAgreementPct: number;
 }
 
 export interface Batch {
@@ -131,8 +146,21 @@ export interface AuditLog {
   device: string;
   imageId?: string;
   batchId?: string;
+  /** Projeto do evento (eventos de projeto, como classes e equipe, não têm lote nem imagem). */
+  projectId?: string;
   hashSHA256: string;
   details?: string;
+  /** R-24: evento destacado no registro de atividades (mudanças de classe). */
+  highlight?: boolean;
+}
+
+/** R-27: quem está (ou esteve) na equipe do projeto. removedAt = retirado (nada é apagado). */
+export interface ProjectMember {
+  projectId: string;
+  profileId: string;
+  role: 'Avaliador' | 'Validador';
+  addedAt: string;
+  removedAt: string | null;
 }
 
 export interface Project {

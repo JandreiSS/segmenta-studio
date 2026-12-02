@@ -4,6 +4,7 @@ import { type LayoutChangeEvent, View } from 'react-native';
 
 import { type Frame, imageRect, type Viewport } from '@/features/anotacao/geometry';
 import { MarksLayer } from '@/features/anotacao/MarksLayer';
+import type { ProjectLabel } from '@/utils/classes';
 import type { AnnotationMark } from '@/types';
 
 export interface SlideLayer {
@@ -15,7 +16,7 @@ export interface SlideLayer {
  * Lâmina somente leitura (análise finalizada, comparação, miniaturas):
  * imagem encaixada inteira + uma ou mais camadas de marcações.
  */
-export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat, showGrid, className = '', pointRadius }: {
+export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat, showGrid, className = '', pointRadius, labels }: {
   uri: string;
   imageWidth: number;
   imageHeight: number;
@@ -25,6 +26,8 @@ export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat
   showGrid?: boolean;
   className?: string;
   pointRadius?: number;
+  /** Classes do projeto (R-24). */
+  labels?: ProjectLabel[];
 }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const frame: Frame = { viewW: size.w, viewH: size.h, imageW: imageWidth, imageH: imageHeight };
@@ -45,7 +48,7 @@ export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat
             accessibilityIgnoresInvertColors
           />
           {layers.map((layer, i) => (
-            <MarksLayer key={i} frame={frame} viewport={viewport} marks={layer.marks} tint={layer.tint} heat={i === 0 ? heat : undefined} showGrid={showGrid && i === 0} darkBackground pointRadius={pointRadius} />
+            <MarksLayer key={i} frame={frame} viewport={viewport} marks={layer.marks} tint={layer.tint} heat={i === 0 ? heat : undefined} showGrid={showGrid && i === 0} darkBackground pointRadius={pointRadius} labels={labels} />
           ))}
         </>
       ) : null}

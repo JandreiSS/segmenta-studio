@@ -1,17 +1,20 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { RotateCcw } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { Badge, KeyValue } from '@/components/ui/Card';
+import { Badge, Callout, KeyValue } from '@/components/ui/Card';
+import { Dialog } from '@/components/ui/Dialog';
+import { TextField } from '@/components/ui/Field';
 import { isDemo } from '@/data/mode';
 import * as repo from '@/data/repo';
-import { StratBadge } from '@/features/anotacao/QuantPanel';
 import { SlideView } from '@/features/anotacao/SlideView';
 import { useImageUrl } from '@/features/anotacao/useImageUrl';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
-import { useAppStore } from '@/state/appStore';
-import { calculateKi67Index, countMarks, formatKi67 } from '@/utils/ki67';
+import { labelsOfImage, useAppStore } from '@/state/appStore';
+import { useEditorStore } from '@/state/editorStore';
+import { classRows, countByClass, totalOf } from '@/utils/classes';
 
 // Análise finalizada em modo somente leitura (RF-24).
 export default function FinalizedReadOnlyView() {
@@ -20,6 +23,13 @@ export default function FinalizedReadOnlyView() {
   const image = useAppStore((s) => s.images.find((i) => i.id === imageId));
   const analysis = useAppStore((s) => s.analyses.find((a) => a.imageId === imageId && a.evaluatorId === s.currentUser?.id));
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const requestReevaluation = useAppStore((s) => s.requestReevaluation);
+  const showToast = useAppStore((s) => s.showToast);
+  // Classes do projeto: as do editor, se esta imagem acabou de ser aberta nele (R-24).
+  const projectLabels = useAppStore((s) => labelsOfImage(s, imageId));
+  const labels = useEditorStore((s) => (s.imageId === imageId ? s.labels : projectLabels));
 
   const imageUri = useImageUrl(imageId, image?.imageUrl);
 
@@ -42,34 +52,44 @@ export default function FinalizedReadOnlyView() {
   if (!image || !analysis) return <Redirect href="/avaliador" />;
   if (analysis.status !== 'finalizada') return <Redirect href={`/avaliador/anotacao/${image.id}`} />;
 
-  const counts = countMarks(analysis.marks);
-  const ki67 = analysis.history[0]?.ki67Index ?? calculateKi67Index(counts.reagents, counts.nonReagents);
+  const counts = analysis.history[0]?.classCounts ?? countByClass(analysis.marks);
   const wide = width >= 1024;
 
   const info = (
     <View className="gap-5">
       <View className="flex-row items-center justify-between">
         <Text className="font-sans-black text-[20px] text-ink">{image.code}</Text>
-        <Badge label="Finalizada" tone="primary" dot="solid" />
+        <Badge label={analysis.reevaluated ? 'Finalizada · reavaliada' : 'Finalizada'} tone="primary" dot="solid" />
       </View>
 
       <Text className="font-sans text-[13px] text-ink-muted">
         {image.batchName} · {image.organ}
       </Text>
 
-      <View className="gap-2 rounded-[12px] border border-line bg-surface-subtle p-4">
-        <View className="flex-row items-center justify-between">
-          <Text className="font-sans-semibold text-[12px] text-ink-muted">Índice Ki-67 final</Text>
-          <StratBadge index={ki67} />
-        </View>
-        <Text className="font-sans-black text-[30px] leading-[34px] text-ink">{formatKi67(ki67)}</Text>
+      <View className="gap-1 rounded-[12px] border border-line bg-surface-subtle p-4">
+        <Text className="font-sans-semibold text-[12px] text-ink-muted">Marcações finais</Text>
+        <Text className="font-sans-black text-[30px] leading-[34px] text-ink">{totalOf(counts)}</Text>
       </View>
 
       <View>
-        <KeyValue label="Reagentes" value={counts.reagents} bordered />
-        <KeyValue label="Não reagentes" value={counts.nonReagents} bordered />
-        <KeyValue label="Total de núcleos" value={counts.total} />
+        {classRows(labels, counts).map(({ label, count }) => (
+          <KeyValue key={label.key} label={label.name} value={count} bordered />
+        ))}
       </View>
+
+      {/* R-30: o avaliador não reabre sozinho; pede ao gestor do projeto */}
+      {analysis.reevaluation?.status === 'pendente' ? (
+        <Callout tone="info" icon={RotateCcw} title="Reavaliação pedida">
+          Aguardando a decisão do gestor: “{analysis.reevaluation.reason}”
+        </Callout>
+      ) : analysis.reevaluation?.status === 'recusado' ? (
+        <Callout tone="warning" icon={RotateCcw} title="Pedido de reavaliação recusado">
+          {analysis.reevaluation.decisionNote ?? 'O gestor manteve a análise finalizada.'}
+        </Callout>
+      ) : null}
+      {image.status !== 'validada' && analysis.reevaluation?.status !== 'pendente' ? (
+        <Button label="Pedir reavaliação" variant="outline" icon={RotateCcw} onPress={() => setAskOpen(true)} />
+      ) : null}
 
       <View className="gap-1.5">
         <Text className="font-sans-semibold text-[13px] text-ink">Observação clínica</Text>
@@ -105,6 +125,7 @@ export default function FinalizedReadOnlyView() {
             imageWidth={image.width}
             imageHeight={image.height}
             layers={[{ marks: analysis.marks }]}
+            labels={labels}
             className="flex-1 bg-surface-canvas"
           />
         </View>
@@ -125,12 +146,42 @@ export default function FinalizedReadOnlyView() {
         </ScrollView>
       )}
 
+      <Dialog
+        visible={askOpen}
+        onClose={() => setAskOpen(false)}
+        title="Pedir reavaliação"
+        subtitle="O gestor do projeto decide. A versão finalizada fica guardada."
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setAskOpen(false)} />
+            <Button
+              label="Enviar pedido"
+              disabled={reason.trim().length < 10}
+              onPress={async () => {
+                const result = await requestReevaluation(analysis.id, reason);
+                if (!result.ok) {
+                  showToast(result.error);
+                  return;
+                }
+                showToast('Pedido enviado ao gestor do projeto.');
+                setAskOpen(false);
+                setReason('');
+              }}
+            />
+          </>
+        }
+      >
+        <TextField label="Motivo" value={reason} onChangeText={setReason} multiline placeholder="O que precisa ser revisto nesta análise" />
+      </Dialog>
+
       <VersionHistoryDialog
         visible={historyOpen}
         onClose={() => setHistoryOpen(false)}
         history={analysis.history}
         canRestore={false}
         onRestore={async () => false}
+        labels={labels}
+        image={{ uri: imageUri ?? image.imageUrl, width: image.width, height: image.height }}
       />
     </View>
   );

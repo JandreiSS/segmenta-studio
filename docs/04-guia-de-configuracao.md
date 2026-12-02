@@ -1,6 +1,6 @@
 # 04 · Guia de configuração (Supabase + Cloudflare R2 + app)
 
-Passo a passo para sair do modo demonstração e usar dados reais. Sem o `.env` preenchido, o app continua funcionando no **modo demonstração** (dados em memória).
+Passo a passo para sair do modo demonstração e usar dados reais. Sem o `.env` preenchido, o app mostra "App sem configuração". O **modo demonstração** (dados em memória) só liga com `EXPO_PUBLIC_DEMO=true` (R-13).
 
 ## 1. Supabase: banco
 
@@ -57,7 +57,7 @@ npx supabase secrets set --env-file supabase/functions/.env
 npx supabase functions deploy
 ```
 
-As funções implantadas são `auth-login`, `auth-resend-2fa`, `admin-create-user`, `r2-upload-url`, `r2-confirm-upload` e `r2-download-url`. Aplique as migrações (`db push`) **antes** de implantar as funções: elas chamam RPCs criadas pelas migrações novas. Desde o R-12, o app atualizado envia pela `r2-confirm-upload` e o banco fecha o `register_image` para o app: entre o `db push` e o `functions deploy` o envio de imagens fica parado, então faça os dois em seguida e não envie imagens no meio. Depois, use o app da `main` atualizada (uma versão antiga do app recebe erro de permissão ao registrar imagens).
+As funções implantadas são `auth-login`, `auth-resend-2fa`, `auth-change-password`, `admin-create-user`, `admin-reset-password`, `r2-upload-url`, `r2-confirm-upload` e `r2-download-url`. Aplique as migrações (`db push`) **antes** de implantar as funções: elas chamam RPCs criadas pelas migrações novas. Desde o R-12, o app atualizado envia pela `r2-confirm-upload` e o banco fecha o `register_image` para o app: entre o `db push` e o `functions deploy` o envio de imagens fica parado, então faça os dois em seguida e não envie imagens no meio. Depois, use o app da `main` atualizada (uma versão antiga do app recebe erro de permissão ao registrar imagens).
 
 ## 5. App
 
@@ -73,7 +73,7 @@ npm run dev:web
 ```
 
 3. Abra <http://localhost:8081/diagnostico> para conferir a conexão: a tela diz se o `.env` foi lido e se as migrações do banco já foram aplicadas.
-4. Abra <http://localhost:8081> e entre com o admin. O código 2FA chega por e-mail.
+4. Abra <http://localhost:8081> e entre com o admin. O 2FA está desligado (RF-02 revisado), então o login entra direto, sem código.
 5. Para o Android, rode `npm run dev:android` com o emulador aberto, ou escaneie o QR code com o Expo Go.
 
 ## O que fica para depois

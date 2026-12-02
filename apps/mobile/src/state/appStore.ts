@@ -26,7 +26,6 @@ import {
 } from '@/data/mockData';
 import { DATA_MODE } from '@/data/mode';
 import * as repo from '@/data/repo';
-import { computePreAnnotationWeb } from '@/features/anotacao/colorThreshold';
 import { sha256Hex, uploadImagesToBatch } from '@/services/cloudflare';
 import { deviceLabel } from '@/services/device';
 import { readAssetBytes } from '@/services/files';
@@ -35,6 +34,8 @@ import { clearAllDrafts } from '@/storage/drafts';
 import { ImageFormatError, sanitizeImage } from '@/utils/imageMetadata';
 import { env } from '@/config/env';
 import type {
+  ProjectMember,
+  ReevaluationInfo,
   AnalysisVersion,
   AnnotationMark,
   AuditLog,
@@ -46,7 +47,8 @@ import type {
   User,
   UserRole,
 } from '@/types';
-import { calculateKi67Index, countMarks } from '@/utils/ki67';
+import { demoTempPassword, passwordProblem } from '@/utils/password';
+import { countByClass, DEFAULT_LABELS, keyFromName, MAX_ACTIVE_LABELS, type ProjectLabel } from '@/utils/classes';
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -116,6 +118,8 @@ interface AppState {
   activeProjectId: string | null; // projeto em foco do gestor
   isOnline: boolean;
   toastMessage: string | null;
+  /** 'warning': alerta amarelo (ex.: upload com duplicadas ou recusadas). */
+  toastTone: 'success' | 'warning';
 
   // Dados
   users: User[];
@@ -125,7 +129,7 @@ interface AppState {
   analyses: EvaluatorAnalysis[];
   auditLogs: AuditLog[];
   imageHashes: Record<string, string>; // sha256 → imageId (detecção de duplicadas)
-  validationIndices: Record<string, number[]>; // imageId → índices finais (fila do validador)
+  validationFinalized: Record<string, number>; // imageId → análises finalizadas (fila do validador)
   imageVersions: Record<string, string>; // imageId → imageVersionId
   loading: boolean;
 
@@ -134,13 +138,13 @@ interface AppState {
   lastComparisonImageId: string | null;
 
   // Sessão e utilidades
-  showToast: (message: string) => void;
+  showToast: (message: string, tone?: 'success' | 'warning') => void;
   setIsOnline: (online: boolean) => void;
   setActiveRole: (role: UserRole) => void;
   setActiveProjectId: (projectId: string) => void;
   setLastAnnotationImage: (imageId: string) => void;
   setLastComparisonImage: (imageId: string) => void;
-  addAuditLog: (action: string, category: AuditLog['category'], details?: string, imageId?: string, batchId?: string) => void;
+  addAuditLog: (action: string, category: AuditLog['category'], details?: string, imageId?: string, batchId?: string, extra?: { projectId?: string; highlight?: boolean }) => void;
 
   /** Recarrega os dados do papel ativo (modo real). */
   refresh: () => Promise<void>;
@@ -164,15 +168,13 @@ interface AppState {
   submitConsensus: (data: {
     imageId: string;
     adoptedAnalysisCode: string;
-    /** Letra da análise adotada; ausente = consenso (mediana). */
+    /** Letra da análise adotada; ausente = consenso (marcações em que todas concordam). */
     adoptedBlindCode?: string;
+    /** R-09: marcações do consenso (quando não adota uma análise). */
+    consensusMarks?: AnnotationMark[];
+    /** Contagem por classe do resultado (adotada ou consenso). */
+    classCounts: Record<string, number>;
     justification: string;
-    consensusKi67: number;
-    reagentsCount: number;
-    nonReagentsCount: number;
-    iccScore: number;
-    divergenceDeltaPP: number;
-    spatialAgreementPct: number;
   }) => Promise<Result>;
 
   // Gestor (RF-08 a RF-10, RF-29, RF-40)
@@ -184,26 +186,72 @@ interface AppState {
   assignEvaluators: (imageIds: string[], evaluatorIds: string[]) => Promise<Result<{ created: number }>>;
 
   // Admin (RF-04, RF-06, RF-07, RF-09)
-  createUser: (data: { name: string; email: string; institution?: string; roles: UserRole[] }) => Promise<Result>;
+  /** RF-04: 'senha' gera a senha provisória (devolvida uma vez); 'convite' manda o link por e-mail. */
+  createUser: (data: { name: string; email: string; institution?: string; roles: UserRole[] }, modo?: 'senha' | 'convite') => Promise<Result<{ tempPassword?: string }>>;
+  /** RF-04: o admin gera uma nova senha provisória para outra pessoa. */
+  resetUserPassword: (userId: string) => Promise<Result<{ tempPassword: string }>>;
+  /** Gestor: órgão e aumento de uma imagem do lote. */
+  updateImageMetadata: (imageId: string, organ: string, opticalMagnification: string) => Promise<Result>;
+  /** Gestor: retira a imagem do lote (com motivo); análises pendentes são canceladas. */
+  withdrawImage: (imageId: string, reason: string) => Promise<Result<{ cancelled: number }>>;
+  /** RF-04: a pessoa troca a senha provisória no primeiro login. */
+  changeMyPassword: (current: string, next: string) => Promise<Result<{ role: UserRole }>>;
   toggleUserActive: (userId: string) => Promise<Result>;
   updateUserRoles: (userId: string, roles: UserRole[]) => Promise<Result>;
   createProject: (name: string, description: string, managerId: string, requestId: string) => Promise<Result>;
+  /** R-25: o admin edita o projeto e troca o gestor. */
+  updateProject: (projectId: string, patch: repo.ProjectPatch) => Promise<Result>;
+  /** R-27: equipe do projeto (gestor). */
+  projectMembers: ProjectMember[];
+  /** R-24: classes de cada projeto (gestor e admin). */
+  labelsByProject: Record<string, ProjectLabel[]>;
+  createLabel: (projectId: string, data: { name: string; color: string; symbol: ProjectLabel['symbol'] }) => Promise<Result>;
+  updateLabel: (projectId: string, key: string, patch: repo.LabelPatch) => Promise<Result>;
+  /** R-30: o avaliador pede a reavaliação de uma análise finalizada. */
+  requestReevaluation: (analysisId: string, reason: string) => Promise<Result>;
+  /** R-30: o gestor aprova ou recusa (recusar exige justificativa). */
+  decideReevaluation: (analysisId: string, approve: boolean, note: string) => Promise<Result>;
+  addProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result>;
+  removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
+  /** R-27: decisões da gestão sobre análises de quem saiu (só na demonstração; no modo real ficam no banco). */
+  inclusionDecisions: Record<string, { include: boolean; justification: string; at: string }>;
+  decideAnalysisInclusion: (analysisId: string, include: boolean, justification: string) => Promise<Result>;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Classes do projeto a que a imagem pertence (R-24); sem projeto conhecido, as padrão. */
+export function labelsOfImage(state: { images: ImageItem[]; batches: Batch[]; labelsByProject: Record<string, ProjectLabel[]> }, imageId: string | null | undefined): ProjectLabel[] {
+  const image = state.images.find((i) => i.id === imageId);
+  const projectId = state.batches.find((b) => b.id === image?.batchId)?.projectId;
+  return (projectId && state.labelsByProject[projectId]) || DEFAULT_LABELS;
+}
+
+/** Demonstração: cada projeto começa com quem já avalia nele e com os validadores ativos (R-27). */
+function demoMembers(): ProjectMember[] {
+  const now = new Date().toISOString();
+  const projectOfImage = (imageId: string) =>
+    INITIAL_BATCHES.find((b) => b.id === INITIAL_IMAGES.find((i) => i.id === imageId)?.batchId)?.projectId;
+  const list: ProjectMember[] = [];
+  for (const p of INITIAL_PROJECTS) {
+    const evaluators = new Set(INITIAL_ANALYSES.filter((a) => projectOfImage(a.imageId) === p.id).map((a) => a.evaluatorId));
+    for (const id of evaluators) list.push({ projectId: p.id, profileId: id, role: 'Avaliador', addedAt: now, removedAt: null });
+    for (const u of INITIAL_USERS.filter((x) => x.isActive && x.roles.includes('Validador') && x.id !== p.managerId)) {
+      list.push({ projectId: p.id, profileId: u.id, role: 'Validador', addedAt: now, removedAt: null });
+    }
+  }
+  return list;
+}
 
 export const useAppStore = create<AppState>()((set, get) => {
   const me = () => get().currentUser;
 
   const versionFrom = (number: number, marks: AnnotationMark[], observation: string): AnalysisVersion => {
-    const counts = countMarks(marks);
     return {
       versionNumber: number,
       createdAt: new Date().toISOString(),
       savedBy: deviceLabel(),
-      reagentsCount: counts.reagents,
-      nonReagentsCount: counts.nonReagents,
-      ki67Index: calculateKi67Index(counts.reagents, counts.nonReagents),
+      classCounts: countByClass(marks),
       marks,
       observation,
     };
@@ -286,7 +334,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     return { ok: true, role };
   };
 
-  const emptyData = { users: [], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationIndices: {}, imageVersions: {} };
+  const emptyData = { users: [], projects: [], batches: [], images: [], analyses: [], auditLogs: [], validationFinalized: {}, imageVersions: {}, projectMembers: [], labelsByProject: {} };
 
   /** Modo real: executa a ação no banco, recarrega os dados e traduz erros em { ok: false }. */
   const remote = async <T extends object = object>(fn: () => Promise<T | { ok: false; error?: string } | void>): Promise<Result<T>> => {
@@ -310,14 +358,18 @@ export const useAppStore = create<AppState>()((set, get) => {
     activeProjectId: null,
     isOnline: true,
     toastMessage: null,
+    toastTone: 'success',
     users: real ? [] : INITIAL_USERS,
     projects: real ? [] : INITIAL_PROJECTS,
     batches: real ? [] : INITIAL_BATCHES,
     images: real ? [] : INITIAL_IMAGES,
     analyses: real ? [] : INITIAL_ANALYSES,
     auditLogs: real ? [] : INITIAL_AUDIT_LOGS,
+    projectMembers: real ? [] : demoMembers(),
+    labelsByProject: real ? {} : Object.fromEntries(INITIAL_PROJECTS.map((p) => [p.id, DEFAULT_LABELS])),
+    inclusionDecisions: {},
     imageHashes: {},
-    validationIndices: {},
+    validationFinalized: {},
     imageVersions: {},
     loading: false,
     lastAnnotationImageId: null,
@@ -350,10 +402,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     },
 
-    showToast: (message) => {
+    showToast: (message, tone = 'success') => {
       clearTimeout(toastTimer);
-      set({ toastMessage: message });
-      toastTimer = setTimeout(() => set({ toastMessage: null }), 4000);
+      set({ toastMessage: message, toastTone: tone });
+      // Alerta fica um pouco mais na tela, para dar tempo de ler.
+      toastTimer = setTimeout(() => set({ toastMessage: null }), tone === 'warning' ? 7000 : 4000);
     },
     setIsOnline: (isOnline) => set({ isOnline }),
     setActiveRole: (activeRole) => {
@@ -365,7 +418,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     setLastAnnotationImage: (lastAnnotationImageId) => set({ lastAnnotationImageId }),
     setLastComparisonImage: (lastComparisonImageId) => set({ lastComparisonImageId }),
 
-    addAuditLog: (action, category, details, imageId, batchId) => {
+    addAuditLog: (action, category, details, imageId, batchId, extra) => {
       if (real) {
         // Ações críticas já são registradas pelas RPCs; aqui só as do próprio app.
         const projectId = action === 'EXPORTACAO' ? (get().activeProjectId ?? get().projects.find((p) => p.managerId === me()?.id)?.id) : undefined;
@@ -386,6 +439,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         device: deviceLabel(),
         imageId,
         batchId,
+        projectId: extra?.projectId,
+        highlight: extra?.highlight,
         details,
         hashSHA256: demoHash(previous + action + timestamp + (details ?? '')),
       };
@@ -396,7 +451,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     login: async (email, password) => {
       if (real) {
         try {
-          // A Edge Function confere a senha, limita tentativas e envia o código 2FA.
+          // A Edge Function confere a senha e limita tentativas; com o 2FA ligado, envia o código.
           const res = await invokeFunction<{ access_token: string; refresh_token: string; two_factor_required: boolean }>('auth-login', {
             email,
             password,
@@ -405,6 +460,11 @@ export const useAppStore = create<AppState>()((set, get) => {
           const { data, error } = await supabase.auth.setSession({ access_token: res.access_token, refresh_token: res.refresh_token });
           if (error || !data.user) return { ok: false, error: 'Não foi possível iniciar a sessão.' };
           set({ pendingUserId: data.user.id });
+          // RF-04: senha provisória — entra, mas a tela "Crie sua senha" segura o resto (o banco também).
+          if (!res.two_factor_required && (await repo.loadMySession()).must_change_password) {
+            const done = await finishLogin();
+            return done.ok ? { ok: true, twoFactorRequired: false, role: done.role } : done;
+          }
           if (!res.two_factor_required) {
             await rpc('register_login', { p_device: deviceLabel() });
             const done = await finishLogin();
@@ -418,8 +478,17 @@ export const useAppStore = create<AppState>()((set, get) => {
       const user = get().users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
       // Mensagem genérica: não revela se o e-mail existe (RF-01)
       if (!user || !user.isActive || !password) return { ok: false, error: 'E-mail ou senha inválidos' };
-      set({ pendingUserId: user.id });
-      return { ok: true, twoFactorRequired: true };
+      // Demonstração igual ao modo real com o 2FA desligado (RF-02 revisado): entra direto.
+      const role = ROLE_ORDER.find((r) => user.roles.includes(r)) ?? user.roles[0];
+      const managed = get().projects.find((p) => p.managerId === user.id);
+      set({
+        currentUser: { ...user, lastLogin: new Date().toISOString() },
+        pendingUserId: null,
+        activeRole: role,
+        activeProjectId: managed?.id ?? null,
+      });
+      get().addAuditLog('LOGIN_OK', 'auth', 'Login com e-mail e senha.');
+      return { ok: true, twoFactorRequired: false, role };
     },
     verify2FA: async (code) => {
       if (real) {
@@ -514,10 +583,8 @@ export const useAppStore = create<AppState>()((set, get) => {
           repo.submitValidation({
             imageId: data.imageId,
             adoptedBlindCode: data.adoptedBlindCode,
-            consensusKi67: data.consensusKi67,
+            consensusMarks: data.consensusMarks,
             justification: data.justification,
-            iccScore: data.iccScore,
-            spatialAgreementPct: data.spatialAgreementPct,
           }),
         );
       }
@@ -535,21 +602,16 @@ export const useAppStore = create<AppState>()((set, get) => {
         validatorId: user.id,
         validatorName: user.name,
         adoptedAnalysisCode: data.adoptedAnalysisCode,
-        consensusKi67: data.consensusKi67,
-        reagentsCount: data.reagentsCount,
-        nonReagentsCount: data.nonReagentsCount,
+        classCounts: data.classCounts,
         justification: data.justification.trim(),
         frozenAt: new Date().toISOString(),
         isImmutable: true,
         hashSHA256: demoHash(JSON.stringify(data)),
-        iccScore: data.iccScore,
-        divergenceDeltaPP: data.divergenceDeltaPP,
-        spatialAgreementPct: data.spatialAgreementPct,
       };
       set((s) => ({
         images: s.images.map((img) => (img.id === image.id ? { ...img, status: 'validada', consensusResult: result } : img)),
       }));
-      get().addAuditLog('VALIDACAO_REGISTRADA', 'validation', `${image.code} · Ki-67 ${data.consensusKi67.toFixed(1)}% · ${data.adoptedAnalysisCode}.`, image.id);
+      get().addAuditLog('VALIDACAO_REGISTRADA', 'validation', `${image.code} · ${data.adoptedAnalysisCode}.`, image.id);
       return { ok: true };
     },
 
@@ -612,15 +674,11 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     uploadImages: async (batchId, assets, onProgress) => {
       if (real) {
-        // R2 (quarentena) + r2-confirm-upload + pré-anotação por limiar de cor (só na web: D10).
+        // R2 (quarentena) + r2-confirm-upload. A pré-anotação por cor (só Ki-67) saiu:
+        // agora é o "pré-marcar por exemplo", feito pelo avaliador na tela de anotação.
         const report = await uploadImagesToBatch(assets, {
           batchId,
           onProgress: (done, total, name) => onProgress?.(`Enviado ${done} de ${total}: ${name}`),
-          onRegistered: async (imageVersionId, bytes, mime) => {
-            if (Platform.OS !== 'web') return;
-            const marks = await computePreAnnotationWeb(bytes, mime);
-            if (marks) await repo.setPreAnnotation(imageVersionId, marks);
-          },
         });
         await get().refresh();
         return {
@@ -697,15 +755,18 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     // --- Admin ----------------------------------------------------------------------
-    createUser: async ({ name, email, institution, roles }) => {
+    createUser: async ({ name, email, institution, roles }, modo = 'senha') => {
       if (!name.trim() || !email.trim()) return { ok: false, error: 'Nome e e-mail são obrigatórios.' };
       if (!roles.length) return { ok: false, error: 'O usuário deve possuir pelo menos um papel atribuído.' };
       if (get().users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) {
         return { ok: false, error: 'Já existe um usuário com este e-mail.' };
       }
       if (real) {
-        // Edge Function com o service_role: cria a conta sem senha e envia o link para o usuário criar a dele.
-        return remote(() => invokeFunction('admin-create-user', { name: name.trim(), email: email.trim(), institution, roles: toDbRoles(roles) }));
+        // Edge Function com o service_role: senha provisória (devolvida uma vez) ou convite por e-mail.
+        return remote(async () => {
+          const res = await repo.createUserAccount({ name: name.trim(), email: email.trim(), institution, roles: toDbRoles(roles) }, modo);
+          return { tempPassword: res.temp_password };
+        });
       }
       const user: User = {
         id: newId('usr'),
@@ -715,10 +776,75 @@ export const useAppStore = create<AppState>()((set, get) => {
         roles,
         isActive: true,
         createdAt: new Date().toISOString(),
+        mustChangePassword: modo === 'senha',
       };
       set((s) => ({ users: [...s.users, user] }));
-      get().addAuditLog('USUARIO_CRIADO', 'user_management', `${user.name} · papéis: ${roles.join(', ')}. Convite enviado por e-mail.`);
+      get().addAuditLog('USUARIO_CRIADO', 'user_management', `${user.name} · papéis: ${roles.join(', ')}. ${modo === 'senha' ? 'Senha provisória gerada.' : 'Convite enviado por e-mail.'}`);
+      return { ok: true, tempPassword: modo === 'senha' ? demoTempPassword() : undefined };
+    },
+    updateImageMetadata: async (imageId, organ, opticalMagnification) => {
+      if (real) {
+        return remote(async () => {
+          const res = await repo.updateImageMetadata(imageId, organ, opticalMagnification);
+          return res.ok ? undefined : { ok: false as const, error: res.error === 'WITHDRAWN' ? 'A imagem foi retirada do lote.' : res.error };
+        });
+      }
+      set((s) => ({ images: s.images.map((i) => (i.id === imageId ? { ...i, organ: organ.trim() || 'Não informado', opticalMagnification: opticalMagnification.trim() || '—' } : i)) }));
+      get().addAuditLog('IMAGEM_ATUALIZADA', 'batch', `${organ.trim() || '—'} · ${opticalMagnification.trim() || '—'}`, imageId);
       return { ok: true };
+    },
+    withdrawImage: async (imageId, reason) => {
+      if (reason.trim().length < 10) return { ok: false, error: 'Retirar exige um motivo (mínimo de 10 caracteres).' };
+      if (real) {
+        return remote<{ cancelled: number }>(async () => {
+          const res = await repo.withdrawImage(imageId, reason.trim());
+          return res.ok ? { cancelled: res.cancelled ?? 0 } : { ok: false as const, error: res.error };
+        });
+      }
+      const started = get().analyses.some((a) => a.imageId === imageId && (a.status !== 'pendente' || a.currentVersion > 0));
+      if (started) return { ok: false, error: 'Um avaliador já começou a analisar esta imagem: ela não pode mais ser retirada.' };
+      const cancelled = get().analyses.filter((a) => a.imageId === imageId).length;
+      set((s) => ({
+        images: s.images.map((i) => (i.id === imageId ? { ...i, withdrawnAt: new Date().toISOString(), withdrawReason: reason.trim() } : i)),
+        analyses: s.analyses.filter((a) => a.imageId !== imageId || a.evaluatorId === me()?.id),
+      }));
+      get().addAuditLog('IMAGEM_RETIRADA', 'batch', reason.trim(), imageId);
+      return { ok: true, cancelled };
+    },
+    resetUserPassword: async (userId) => {
+      if (userId === me()?.id) return { ok: false, error: 'Use a troca de senha da sua própria conta.' };
+      if (real) {
+        return remote(async () => {
+          const res = await repo.resetUserPassword(userId);
+          return { tempPassword: res.temp_password };
+        });
+      }
+      const target = get().users.find((u) => u.id === userId);
+      if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+      set((s) => ({ users: s.users.map((u) => (u.id === userId ? { ...u, mustChangePassword: true } : u)) }));
+      get().addAuditLog('SENHA_PROVISORIA_GERADA', 'user_management', target.email);
+      return { ok: true, tempPassword: demoTempPassword() };
+    },
+    changeMyPassword: async (current, next) => {
+      const problem = passwordProblem(next);
+      if (problem) return { ok: false, error: problem };
+      if (next === current) return { ok: false, error: 'A senha nova precisa ser diferente da provisória.' };
+      const user = me();
+      if (!user) return { ok: false, error: 'Sessão expirada. Entre novamente.' };
+      if (real) {
+        try {
+          await repo.changeMyPassword(current, next);
+          const session = await repo.loadMySession();
+          if (!session.two_factor_required) await rpc('register_login', { p_device: deviceLabel() });
+          return await finishLogin();
+        } catch (e) {
+          return { ok: false, error: errorText(e) };
+        }
+      }
+      const updated = { ...user, mustChangePassword: false };
+      set((s) => ({ currentUser: updated, users: s.users.map((u) => (u.id === user.id ? updated : u)) }));
+      get().addAuditLog('SENHA_PROVISORIA_TROCADA', 'user_management', user.email);
+      return { ok: true, role: get().activeRole };
     },
     toggleUserActive: async (userId) => {
       if (userId === me()?.id) return { ok: false, error: 'Você não pode desativar a própria conta.' };
@@ -760,6 +886,164 @@ export const useAppStore = create<AppState>()((set, get) => {
       };
       set((s) => ({ projects: [...s.projects, project] }));
       get().addAuditLog('PROJETO_CRIADO', 'batch', `${project.name} · gestor: ${manager.name}.`);
+      return { ok: true };
+    },
+    addProjectMember: async (projectId, profileId, role) => {
+      if (real) {
+        return remote(async () => {
+          const res = await repo.addProjectMember(projectId, profileId, role);
+          return res.ok ? undefined : { ok: false as const, error: res.error };
+        });
+      }
+      const project = get().projects.find((p) => p.id === projectId);
+      const person = get().users.find((u) => u.id === profileId);
+      if (!project || !person) return { ok: false, error: 'Acesso negado ou registro inexistente.' };
+      if (!person.isActive || !person.roles.includes(role)) return { ok: false, error: `A pessoa precisa estar ativa e ter o papel ${role}.` };
+      if (project.managerId === profileId) return { ok: false, error: 'RN-07: o gestor do projeto não entra na equipe dele (protocolo duplo-cego).' };
+      if (repo.teamOf(get().projectMembers, projectId, role).includes(profileId)) return { ok: true };
+      set((s) => ({ projectMembers: [...s.projectMembers, { projectId, profileId, role, addedAt: new Date().toISOString(), removedAt: null }] }));
+      get().addAuditLog('EQUIPE_INCLUSAO', 'batch', `${person.name} entrou na equipe de ${project.name} como ${role}.`);
+      return { ok: true };
+    },
+    removeProjectMember: async (projectId, profileId, role) => {
+      if (real) {
+        return remote<{ suspended: number }>(async () => {
+          const res = await repo.removeProjectMember(projectId, profileId, role);
+          return res.ok ? { suspended: res.suspended ?? 0 } : { ok: false as const, error: res.error };
+        });
+      }
+      const project = get().projects.find((p) => p.id === projectId);
+      const person = get().users.find((u) => u.id === profileId);
+      const imageIds = new Set(get().images.filter((i) => get().batches.some((b) => b.id === i.batchId && b.projectId === projectId)).map((i) => i.id));
+      const suspended = role === 'Avaliador'
+        ? get().analyses.filter((a) => a.evaluatorId === profileId && imageIds.has(a.imageId) && a.status !== 'finalizada').length
+        : 0;
+      const now = new Date().toISOString();
+      set((s) => ({
+        projectMembers: s.projectMembers.map((m) =>
+          m.projectId === projectId && m.profileId === profileId && m.role === role && !m.removedAt ? { ...m, removedAt: now } : m),
+      }));
+      get().addAuditLog('EQUIPE_RETIRADA', 'batch', `${person?.name ?? 'Pessoa'} saiu da equipe de ${project?.name ?? 'projeto'} (${role}).`);
+      return { ok: true, suspended };
+    },
+    decideAnalysisInclusion: async (analysisId, include, justification) => {
+      if (justification.trim().length < 10) return { ok: false, error: 'A decisão exige justificativa (mínimo de 10 caracteres).' };
+      if (real) {
+        try {
+          const res = await repo.setAnalysisInclusion(analysisId, include, justification.trim());
+          return res.ok ? { ok: true } : { ok: false, error: 'Acesso negado ou registro inexistente.' };
+        } catch (e) {
+          return { ok: false, error: errorText(e) };
+        }
+      }
+      set((s) => ({ inclusionDecisions: { ...s.inclusionDecisions, [analysisId]: { include, justification: justification.trim(), at: new Date().toISOString() } } }));
+      get().addAuditLog(include ? 'ANALISE_INCLUIDA_NO_RESULTADO' : 'ANALISE_EXCLUIDA_DO_RESULTADO', 'validation', justification.trim());
+      return { ok: true };
+    },
+    createLabel: async (projectId, data) => {
+      const list = get().labelsByProject[projectId] ?? DEFAULT_LABELS;
+      if (data.name.trim().length < 1 || data.name.trim().length > 80) return { ok: false, error: 'O nome da classe deve ter de 1 a 80 caracteres.' };
+      if (!/^#[0-9a-fA-F]{6}$/.test(data.color)) return { ok: false, error: 'Escolha uma cor válida.' };
+      if (list.filter((l) => l.isActive).length >= MAX_ACTIVE_LABELS) {
+        return { ok: false, error: `O projeto já tem ${MAX_ACTIVE_LABELS} classes ativas. Desative uma antes de criar outra.` };
+      }
+      if (list.some((l) => l.name.trim().toLowerCase() === data.name.trim().toLowerCase())) return { ok: false, error: 'Já existe uma classe com esse nome.' };
+      if (real) return remote(() => repo.createLabel(projectId, data, list));
+      const label: ProjectLabel = {
+        key: keyFromName(data.name, list.map((l) => l.key)), name: data.name.trim(), color: data.color, symbol: data.symbol,
+        isActive: true, sortOrder: Math.max(0, ...list.map((l) => l.sortOrder)) + 1,
+      };
+      set((s) => ({ labelsByProject: { ...s.labelsByProject, [projectId]: [...list, label] } }));
+      get().addAuditLog('CLASSE_CRIADA', 'batch', `Classe ${label.key} · Nome: ${label.name} · Cor: ${label.color}`, undefined, undefined, { projectId, highlight: true });
+      return { ok: true };
+    },
+    updateLabel: async (projectId, key, patch) => {
+      const list = get().labelsByProject[projectId] ?? DEFAULT_LABELS;
+      const old = list.find((l) => l.key === key);
+      if (!old) return { ok: false, error: 'Classe não encontrada.' };
+      if (patch.name !== undefined && (patch.name.trim().length < 1 || patch.name.trim().length > 80)) return { ok: false, error: 'O nome da classe deve ter de 1 a 80 caracteres.' };
+      if (patch.isActive && !old.isActive && list.filter((l) => l.isActive).length >= MAX_ACTIVE_LABELS) {
+        return { ok: false, error: `O projeto já tem ${MAX_ACTIVE_LABELS} classes ativas. Desative uma antes de reativar outra.` };
+      }
+      if (real) return remote(() => repo.updateLabel(projectId, key, patch));
+      const updated: ProjectLabel = {
+        ...old,
+        name: patch.name?.trim() ?? old.name, color: patch.color ?? old.color, symbol: patch.symbol ?? old.symbol,
+        isActive: patch.isActive ?? old.isActive, sortOrder: patch.sortOrder ?? old.sortOrder,
+      };
+      set((s) => ({ labelsByProject: { ...s.labelsByProject, [projectId]: list.map((l) => (l.key === key ? updated : l)) } }));
+      const changes = [
+        old.name !== updated.name && `Nome: ${old.name} → ${updated.name}`,
+        old.color !== updated.color && `Cor: ${old.color} → ${updated.color}`,
+        old.symbol !== updated.symbol && `Símbolo: ${old.symbol} → ${updated.symbol}`,
+      ].filter(Boolean);
+      if (changes.length) get().addAuditLog('CLASSE_ALTERADA', 'batch', [`Classe ${key}`, ...changes].join(' · '), undefined, undefined, { projectId, highlight: true });
+      if (old.isActive !== updated.isActive) {
+        get().addAuditLog(updated.isActive ? 'CLASSE_REATIVADA' : 'CLASSE_DESATIVADA', 'batch', `Classe ${key} · ${updated.name}`, undefined, undefined, { projectId, highlight: true });
+      }
+      return { ok: true };
+    },
+    requestReevaluation: async (analysisId, reason) => {
+      if (reason.trim().length < 10) return { ok: false, error: 'O pedido exige um motivo (mínimo de 10 caracteres).' };
+      if (real) return remote(() => repo.requestReevaluation(analysisId, reason.trim()));
+      const analysis = get().analyses.find((a) => a.id === analysisId);
+      if (!analysis || analysis.status !== 'finalizada') return { ok: false, error: 'Só análise finalizada pode ser reavaliada.' };
+      if (analysis.reevaluation?.status === 'pendente') return { ok: false, error: 'Já existe um pedido de reavaliação pendente.' };
+      const image = get().images.find((i) => i.id === analysis.imageId);
+      if (image?.status === 'validada') return { ok: false, error: 'A imagem já tem resultado validado: a análise não reabre.' };
+      const reevaluation: ReevaluationInfo = { id: newId('reav'), status: 'pendente', reason: reason.trim(), requestedAt: new Date().toISOString() };
+      set((s) => ({ analyses: s.analyses.map((a) => (a.id === analysisId ? { ...a, reevaluation } : a)) }));
+      get().addAuditLog('REAVALIACAO_PEDIDA', 'annotation', reason.trim(), analysis.imageId);
+      return { ok: true };
+    },
+    decideReevaluation: async (analysisId, approve, note) => {
+      const analysis = get().analyses.find((a) => a.id === analysisId);
+      const request = analysis?.reevaluation;
+      if (!analysis || !request || request.status !== 'pendente') return { ok: false, error: 'Pedido não encontrado ou já decidido.' };
+      if (!approve && note.trim().length < 10) return { ok: false, error: 'Recusar exige justificativa (mínimo de 10 caracteres).' };
+      if (real) return remote(() => repo.decideReevaluation(request.id, approve, note.trim() || null));
+      if (!approve) {
+        set((s) => ({ analyses: s.analyses.map((a) => (a.id === analysisId ? { ...a, reevaluation: { ...request, status: 'recusado', decisionNote: note.trim() } } : a)) }));
+        get().addAuditLog('REAVALIACAO_RECUSADA', 'annotation', note.trim(), analysis.imageId);
+        return { ok: true };
+      }
+      const final = analysis.history[0];
+      const reopened: AnalysisVersion = { ...(final ?? versionFrom(analysis.currentVersion, analysis.marks, analysis.observation)), versionNumber: analysis.currentVersion + 1, kind: 'reabertura', createdAt: new Date().toISOString() };
+      set((s) => ({
+        analyses: s.analyses.map((a) => (a.id === analysisId
+          ? { ...a, status: 'em_andamento', finalizedAt: undefined, currentVersion: reopened.versionNumber, history: [reopened, ...a.history], reevaluated: true, reevaluation: { ...request, status: 'aprovado' } }
+          : a)),
+        images: s.images.map((i) => (i.id === analysis.imageId && i.status === 'pronta_para_validacao' ? { ...i, status: 'em_andamento' as const } : i)),
+      }));
+      get().addAuditLog('REAVALIACAO_APROVADA', 'annotation', `v${reopened.versionNumber} (reabertura)`, analysis.imageId);
+      return { ok: true };
+    },
+    updateProject: async (projectId, patch) => {
+      const project = get().projects.find((p) => p.id === projectId);
+      if (!project) return { ok: false, error: 'Projeto não encontrado.' };
+      if (patch.name !== undefined && patch.name.trim().length < 3) return { ok: false, error: 'O nome do projeto precisa de ao menos 3 letras.' };
+      const changingManager = patch.managerId !== undefined && patch.managerId !== project.managerId;
+      const manager = changingManager ? get().users.find((u) => u.id === patch.managerId) : undefined;
+      if (changingManager && (!manager || !manager.isActive || !manager.roles.includes('Gestor'))) {
+        return { ok: false, error: 'O gestor designado precisa estar ativo e ter o papel Gestor.' };
+      }
+      if (real) return remote(() => repo.updateProject(projectId, patch));
+      // Demonstração: mesma regra do banco (RN-07).
+      const imageIds = new Set(get().images.filter((i) => get().batches.some((b) => b.id === i.batchId && b.projectId === projectId)).map((i) => i.id));
+      if (changingManager && get().analyses.some((a) => a.evaluatorId === patch.managerId && imageIds.has(a.imageId))) {
+        return { ok: false, error: 'RN-07: este usuário já é avaliador no projeto e não pode ser o gestor dele.' };
+      }
+      const updated: Project = {
+        ...project,
+        name: patch.name?.trim() ?? project.name,
+        description: patch.description?.trim() ?? project.description,
+        status: patch.status ?? project.status,
+        managerId: manager?.id ?? project.managerId,
+        managerName: manager?.name ?? project.managerName,
+      };
+      set((s) => ({ projects: s.projects.map((p) => (p.id === projectId ? updated : p)) }));
+      get().addAuditLog(changingManager ? 'GESTOR_DESIGNADO' : 'PROJETO_ATUALIZADO', 'batch',
+        changingManager ? `${updated.name} · gestor: ${project.managerName} → ${updated.managerName}.` : `${updated.name} atualizado.`);
       return { ok: true };
     },
   };

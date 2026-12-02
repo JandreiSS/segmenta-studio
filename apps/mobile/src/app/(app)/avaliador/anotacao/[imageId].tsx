@@ -9,9 +9,11 @@ import {
   Maximize2,
   MousePointer2,
   Redo2,
+  Spline,
   Square,
   Trash2,
   Undo2,
+  Wand,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react-native';
@@ -22,14 +24,20 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { isDemo } from '@/data/mode';
 import { AnnotationCanvas, type CanvasHandle } from '@/features/anotacao/AnnotationCanvas';
-import { QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
+import { canSegment, loadPixels } from '@/features/anotacao/imagePixels';
+import { polygonCenter, simplifyPolygon } from '@/features/anotacao/polygonEdit';
+import { findSimilar } from '@/features/anotacao/byExample';
+import { segmentAt, TOLERANCE_LEVELS } from '@/features/anotacao/segmentation';
+import { LabelSwatch, QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { useAppStore } from '@/state/appStore';
 import { type Tool, useEditorStore } from '@/state/editorStore';
 import { colors } from '@/theme/colors';
-import { calculateKi67Index, countMarks, formatKi67 } from '@/utils/ki67';
+import { classRows, countByClass, labelOf, sortLabels, totalOf } from '@/utils/classes';
 
-const AUTOSAVE_MS = 5000; // salva 5 s depois da última alteração (RF-21: até 10 s)
+// R-28: o rascunho vai ao aparelho na hora (editorStore) e ao servidor no máximo a cada 30 s.
+// Versão (histórico e log) só no "Salvar versão" ou no "Finalizar".
+const DRAFT_SYNC_MS = 30_000;
 
 const TOOLS: { tool: Tool; icon: LucideIcon; key: string; label: string }[] = [
   { tool: 'select', icon: MousePointer2, key: 'V', label: 'Selecionar' },
@@ -37,6 +45,15 @@ const TOOLS: { tool: Tool; icon: LucideIcon; key: string; label: string }[] = [
   { tool: 'box', icon: Square, key: 'C', label: 'Retângulo' },
   { tool: 'polygon', icon: Hexagon, key: 'G', label: 'Polígono' },
 ];
+// Segmentar: clique na região e o sistema desenha o polígono (só na web: lê os pixels da imagem).
+const SEGMENT_TOOL = { tool: 'segment' as Tool, icon: Wand, key: 'S', label: 'Segmentar' };
+type Tolerance = keyof typeof TOLERANCE_LEVELS;
+const TOLERANCE_LABEL: Record<Tolerance, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta' };
+const SEGMENT_MESSAGE = {
+  grande: 'A região se espalhou demais: clique mais no centro do núcleo ou diminua a tolerância.',
+  pequena: 'A região ficou pequena demais: aumente a tolerância.',
+  fora: 'Clique dentro da imagem.',
+};
 
 function ToolButton({
   icon: Icon,
@@ -70,6 +87,16 @@ function ToolButton({
   );
 }
 
+/** Área do polígono em %² da imagem (fórmula do laço). */
+function polygonAreaPct(points: { x: number; y: number }[]): number {
+  let a = 0;
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length];
+    a += p.x * q.y - q.x * p.y;
+  });
+  return Math.abs(a) / 2;
+}
+
 export default function AnnotationScreen() {
   const { imageId, historico } = useLocalSearchParams<{ imageId: string; historico?: string }>();
   const { width } = useWindowDimensions();
@@ -82,6 +109,10 @@ export default function AnnotationScreen() {
   const editor = useEditorStore();
   const canvas = useRef<CanvasHandle>(null);
   const [zoom, setZoom] = useState(1);
+  const [tolerance, setTolerance] = useState<Tolerance>('media');
+  const [segmenting, setSegmenting] = useState(false);
+  const [preAnnotating, setPreAnnotating] = useState(false);
+  const tools = canSegment() ? [...TOOLS, SEGMENT_TOOL] : TOOLS;
   const [dark, setDark] = useState(true);
   const [grid, setGrid] = useState(true);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -100,15 +131,19 @@ export default function AnnotationScreen() {
   }, [allowed, imageId]);
 
   useEffect(() => {
-    if (editor.restoredDraft) showToast('Rascunho recuperado: marcações locais restauradas.');
+    if (editor.restoredDraft) showToast('Rascunho recuperado: suas alterações ainda não salvas foram restauradas.');
   }, [editor.restoredDraft, showToast]);
 
-  // Salvamento automático (RF-21).
+  // Rascunho no servidor (R-28): no máximo um envio a cada 30 s enquanto houver mudança
+  // pendente (o timer não reinicia a cada marcação), e de novo quando a rede volta.
   useEffect(() => {
-    if (!editor.dirty || editor.readOnly || !isOnline || editor.saveStatus === 'saving') return;
-    const timer = setTimeout(() => useEditorStore.getState().save(), AUTOSAVE_MS);
+    if (!editor.draftPending || editor.readOnly || !isOnline) return;
+    const timer = setTimeout(() => void useEditorStore.getState().syncDraft(), DRAFT_SYNC_MS);
     return () => clearTimeout(timer);
-  }, [editor.marks, editor.observation, editor.dirty, editor.readOnly, editor.saveStatus, isOnline]);
+  }, [editor.draftPending, editor.readOnly, isOnline]);
+
+  // Ao sair da tela, o rascunho pendente vai para o servidor.
+  useEffect(() => () => void useEditorStore.getState().syncDraft(), [imageId]);
 
   // Atalhos de teclado na web (RNF-10): 1/2 label, V/P/C/G ferramenta, Z desfaz, Shift+Z refaz, +/-/0 zoom.
   useEffect(() => {
@@ -118,8 +153,10 @@ export default function AnnotationScreen() {
       if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
       const s = useEditorStore.getState();
       const k = e.key.toLowerCase();
-      if (e.key === '1') s.setActiveLabel('reagente');
-      else if (e.key === '2') s.setActiveLabel('nao_reagente');
+      const shortcut = /^[1-9]$/.test(e.key) ? sortLabels(s.labels).filter((l) => l.isActive)[Number(e.key) - 1] : undefined;
+      if (shortcut) s.setActiveLabel(shortcut.key);
+      else if (/^[1-9]$/.test(e.key)) return;
+      else if (k === 's' && canSegment()) s.setTool('segment');
       else if (k === 'v') s.setTool('select');
       else if (k === 'p') s.setTool('point');
       else if (k === 'c') s.setTool('box');
@@ -136,8 +173,49 @@ export default function AnnotationScreen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const counts = useMemo(() => countMarks(editor.marks), [editor.marks]);
-  const ki67 = calculateKi67Index(counts.reagents, counts.nonReagents);
+  // Segmentar: lê os pixels (cache por imagem), cresce a região do clique e cria o polígono
+  // da classe ativa, já selecionado para ajustar os vértices. As outras marcações separam
+  // núcleos encostados.
+  const segment = async (pct: { x: number; y: number }) => {
+    const uri = useEditorStore.getState().imageUrl ?? image?.imageUrl ?? '';
+    setSegmenting(true);
+    const px = await loadPixels(uri);
+    setSegmenting(false);
+    if (!px) {
+      showToast('Não foi possível ler esta imagem para segmentar.');
+      return;
+    }
+    const s = useEditorStore.getState();
+    const blockers = s.marks.map((m) => ({ x: (m.x / 100) * px.width, y: (m.y / 100) * px.height }));
+    // Limite pelo tamanho dos núcleos: até 3x a área típica dos polígonos já feitos nesta
+    // imagem; sem nenhum, 3% da imagem (o padrão de 15% deixava vazar para a lâmina).
+    const areas = s.marks
+      .filter((m) => m.type === 'polygon' && m.points && m.points.length >= 3)
+      .map((m) => polygonAreaPct(m.points ?? []))
+      .sort((a, b) => a - b);
+    const typical = areas.length ? areas[Math.floor(areas.length / 2)] : 0;
+    const maxAreaFraction = typical ? Math.min(0.15, Math.max(0.005, (typical * 3) / 10000)) : 0.03;
+    const result = segmentAt(px, (pct.x / 100) * px.width, (pct.y / 100) * px.height, {
+      tolerance: TOLERANCE_LEVELS[tolerance],
+      blockers,
+      maxAreaFraction,
+    });
+    if (!result.ok) {
+      showToast(SEGMENT_MESSAGE[result.reason]);
+      return;
+    }
+    s.addMark({ type: 'polygon', label: s.activeLabel, ...polygonCenter(result.polygon), points: result.polygon });
+    const created = useEditorStore.getState().marks.at(-1);
+    if (created) useEditorStore.getState().selectMark(created.id);
+  };
+
+  const counts = useMemo(() => countByClass(editor.marks), [editor.marks]);
+  const total = totalOf(counts);
+  const activeLabels = sortLabels(editor.labels).filter((l) => l.isActive);
+  const current = labelOf(editor.labels, editor.activeLabel);
+  // Pré-marcar por exemplo: as marcações da classe ativa (já aceitas) são os exemplos.
+  const examples = editor.marks.filter((m) => m.label === editor.activeLabel && !m.isAutoSuggested);
+  const suggestionCount = editor.marks.filter((m) => m.isAutoSuggested).length;
 
   if (!allowed || !image) return <Redirect href="/avaliador" />;
   if (analysis?.status === 'finalizada' && !finalizeOpen) return <Redirect href={`/avaliador/finalizada/${image.id}`} />;
@@ -165,9 +243,43 @@ export default function AnnotationScreen() {
   const compact = width < 480;
   const menuMark = menu ? editor.marks.find((m) => m.id === menu.id) : null;
 
-  const preAnnotate = () => {
-    const added = editor.preAnnotate();
-    showToast(added ? `Pré-marcação concluída: ${added} núcleos adicionados.` : 'Nenhum novo núcleo azul-claro encontrado.');
+  // Acha na imagem as regiões de cor e tamanho parecidos com os exemplos e as acrescenta
+  // como sugestões (tracejadas) da classe ativa, no formato dos exemplos.
+  const preAnnotate = async () => {
+    const uri = useEditorStore.getState().imageUrl ?? image?.imageUrl ?? '';
+    setPreAnnotating(true);
+    const px = await loadPixels(uri);
+    if (!px) {
+      setPreAnnotating(false);
+      showToast('Não foi possível ler esta imagem para pré-marcar.', 'warning');
+      return;
+    }
+    const s = useEditorStore.getState();
+    const own = s.marks.filter((m) => m.label === s.activeLabel && !m.isAutoSuggested);
+    const toPx = (p: { x: number; y: number }) => ({ x: (p.x / 100) * px.width, y: (p.y / 100) * px.height });
+    const polygons = own.filter((m) => m.type === 'polygon' && (m.points?.length ?? 0) >= 3).length;
+    const shape = polygons * 2 >= own.length ? 'polygon' : 'point';
+    // Deixa a tela mostrar "Procurando..." antes do cálculo, que trava a thread por um instante.
+    await new Promise((r) => setTimeout(r, 30));
+    const found = findSimilar(
+      px,
+      own.map((m) => ({ ...toPx(m), points: m.type === 'polygon' ? m.points?.map(toPx) : undefined })),
+      { tolerance: TOLERANCE_LEVELS[tolerance], existing: s.marks.map(toPx), shape },
+    );
+    const added = s.addSuggestions(
+      found.map((f) =>
+        f.polygon
+          ? { type: 'polygon' as const, label: s.activeLabel, x: f.x, y: f.y, points: f.polygon }
+          : { type: 'point' as const, label: s.activeLabel, x: f.x, y: f.y },
+      ),
+    );
+    setPreAnnotating(false);
+    showToast(
+      added
+        ? `Pré-marcação concluída: ${added} sugestão(ões). Aceite ou exclua cada uma, ou aceite todas no painel.`
+        : 'Nenhuma região parecida encontrada: marque mais exemplos ou aumente a tolerância.',
+      added ? 'success' : 'warning',
+    );
   };
 
   const finalize = async () => {
@@ -181,11 +293,18 @@ export default function AnnotationScreen() {
 
   const panel = (
     <QuantPanel
+      labels={editor.labels}
       counts={counts}
-      ki67={ki67}
       activeLabel={editor.activeLabel}
       onLabel={editor.setActiveLabel}
-      onPreAnnotate={preAnnotate}
+      onPreAnnotate={canSegment() ? preAnnotate : undefined}
+      exampleCount={examples.length}
+      preAnnotating={preAnnotating}
+      suggestionCount={suggestionCount}
+      onAcceptAll={() => {
+        const n = editor.acceptAllSuggestions();
+        if (n) showToast(`Sugestões aceitas: ${n}.`);
+      }}
       observation={editor.observation}
       onObservation={editor.setObservation}
       activeVersion={editor.activeVersion}
@@ -197,6 +316,7 @@ export default function AnnotationScreen() {
     <View className="flex-1 flex-row bg-surface-canvas">
       <View className="relative flex-1" onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         <AnnotationCanvas
+          labels={editor.labels}
           ref={canvas}
           uri={editor.imageUrl ?? image.imageUrl}
           imageWidth={image.width}
@@ -212,7 +332,30 @@ export default function AnnotationScreen() {
           onSelect={editor.selectMark}
           onMarkMenu={(id, x, y) => setMenu({ id, x, y })}
           onZoomChange={setZoom}
+          onSegment={segment}
         />
+
+        {/* Segmentar: tolerância e aviso enquanto lê a imagem */}
+        {editor.tool === 'segment' && !editor.readOnly ? (
+          <View className="absolute left-0 right-0 top-14 z-30 items-center" pointerEvents="box-none">
+            <View className="flex-row items-center gap-2 rounded-full border border-line bg-white/95 px-3 py-1.5 shadow-md">
+              <Text className="font-sans-semibold text-[12px] text-ink">{segmenting ? 'Segmentando…' : 'Clique num núcleo · tolerância'}</Text>
+              {(Object.keys(TOLERANCE_LEVELS) as Tolerance[]).map((t) => (
+                <Pressable
+                  key={t}
+                  onPress={() => setTolerance(t)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: tolerance === t }}
+                  className={`min-h-7 justify-center rounded-full px-2.5 ${tolerance === t ? 'bg-primary' : 'web:hover:bg-surface-alt'}`}
+                >
+                  <Text className={`text-[12px] ${tolerance === t ? 'font-sans-bold text-white' : 'font-sans-semibold text-ink-muted'}`}>
+                    {TOLERANCE_LABEL[t]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
 
         {/* Pílula flutuante da amostra e modo cego (Overlay 14:740 no Figma) */}
         <View className="absolute left-6 top-5 z-30 flex-row items-center gap-2 rounded-full bg-black/55 px-3.5 py-1.5">
@@ -227,7 +370,7 @@ export default function AnnotationScreen() {
         {/* Barra de ferramentas flutuante à esquerda (Toolbar 14:698 no Figma) */}
         {sideToolbar ? (
           <View className="absolute left-6 top-16 z-30 gap-1 rounded-[14px] border border-line bg-white p-2 shadow-lg">
-            {TOOLS.map((t) => (
+            {tools.map((t) => (
               <ToolButton key={t.tool} icon={t.icon} label={t.label} active={editor.tool === t.tool} onPress={() => editor.setTool(t.tool)} />
             ))}
             <View className="mx-2 my-1 h-px bg-line" />
@@ -247,19 +390,23 @@ export default function AnnotationScreen() {
         {!sidePanel ? (
           <View className="absolute bottom-3 left-3 right-3 z-30 flex-row items-center justify-between gap-2 rounded-[14px] border border-line bg-white/95 p-2 shadow-lg">
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-shrink" contentContainerClassName="items-center gap-1">
-              {(sideToolbar ? [] : TOOLS).map((t) => (
+              {(sideToolbar ? [] : tools).map((t) => (
                 <ToolButton key={t.tool} icon={t.icon} label={t.label} active={editor.tool === t.tool} onPress={() => editor.setTool(t.tool)} />
               ))}
               {!sideToolbar ? <ToolButton icon={Undo2} label="Desfazer" disabled={!editor.undoStack.length} onPress={editor.undo} /> : null}
             </ScrollView>
             <Pressable
-              onPress={() => editor.setActiveLabel(editor.activeLabel === 'reagente' ? 'nao_reagente' : 'reagente')}
-              accessibilityLabel="Trocar rótulo ativo"
-              className="h-11 flex-row items-center gap-1.5 rounded-[10px] border border-line-input bg-white px-3"
+              onPress={() => {
+                const i = activeLabels.findIndex((l) => l.key === editor.activeLabel);
+                const next = activeLabels[(i + 1) % Math.max(activeLabels.length, 1)];
+                if (next) editor.setActiveLabel(next.key);
+              }}
+              accessibilityLabel={`Classe ativa: ${current.name}. Toque para trocar`}
+              className="h-11 max-w-[160px] flex-row items-center gap-1.5 rounded-[10px] border border-line-input bg-white px-3"
             >
-              <View className={`h-2.5 w-2.5 rounded-full ${editor.activeLabel === 'reagente' ? 'bg-dab' : 'border-2 border-hema'}`} />
-              <Text className="font-sans-bold text-[13px] text-ink">
-                {editor.activeLabel === 'reagente' ? counts.reagents : counts.nonReagents}
+              <LabelSwatch color={current.color} symbol={current.symbol} />
+              <Text numberOfLines={1} className="flex-shrink font-sans-bold text-[13px] text-ink">
+                {compact ? (counts[current.key] ?? 0) : `${current.name} · ${counts[current.key] ?? 0}`}
               </Text>
             </Pressable>
             <Pressable
@@ -268,7 +415,7 @@ export default function AnnotationScreen() {
               className={`h-11 flex-row items-center gap-1.5 rounded-[10px] bg-primary ${compact ? 'px-3' : 'px-4'}`}
             >
               <Text className="font-sans-bold text-[13px] text-white">
-                {compact ? formatKi67(ki67) : `${formatKi67(ki67)} · Painel`}
+                {compact ? `${total}` : `${total} marcações · Painel`}
               </Text>
               <ChevronUp size={14} color={colors.white} />
             </Pressable>
@@ -300,24 +447,34 @@ export default function AnnotationScreen() {
                   }}
                 />
               ) : null}
-              <MenuItem
-                label="Trocar para Reagente"
-                color={colors.dab}
-                icon={CircleDot}
-                onPress={() => {
-                  editor.setMarkLabel(menuMark.id, 'reagente');
-                  setMenu(null);
-                }}
-              />
-              <MenuItem
-                label="Trocar para Não reagente"
-                color={colors.hema}
-                icon={CircleDot}
-                onPress={() => {
-                  editor.setMarkLabel(menuMark.id, 'nao_reagente');
-                  setMenu(null);
-                }}
-              />
+              {activeLabels
+                .filter((l) => l.key !== menuMark.label)
+                .slice(0, 8)
+                .map((l) => (
+                  <MenuItem
+                    key={l.key}
+                    label={`Trocar para ${l.name}`}
+                    color={l.color}
+                    icon={CircleDot}
+                    onPress={() => {
+                      editor.setMarkLabel(menuMark.id, l.key);
+                      setMenu(null);
+                    }}
+                  />
+                ))}
+              {menuMark.type === 'polygon' && (menuMark.points?.length ?? 0) > 4 ? (
+                <MenuItem
+                  label="Simplificar polígono"
+                  color={colors.primary}
+                  icon={Spline}
+                  onPress={() => {
+                    const points = simplifyPolygon(menuMark.points ?? []);
+                    editor.replaceMark({ ...menuMark, points, ...polygonCenter(points) });
+                    showToast(`Polígono simplificado: ${menuMark.points?.length} → ${points.length} pontos.`);
+                    setMenu(null);
+                  }}
+                />
+              ) : null}
               <View className="my-1 h-px bg-line-soft" />
               <MenuItem
                 label="Excluir marcação"
@@ -387,21 +544,15 @@ export default function AnnotationScreen() {
           Suas marcações serão congeladas e entram na comparação cega. Depois disso, não é possível editar.
         </Text>
         <View className="flex-row flex-wrap gap-6 rounded-[12px] border border-line bg-surface-subtle p-4">
-          <View className="min-w-[80px] gap-1">
-            <Text className="font-sans text-[12px] text-ink-muted">Ki-67</Text>
-            <Text className="font-sans-black text-[20px] text-ink">{formatKi67(ki67)}</Text>
-          </View>
-          <View className="min-w-[80px] gap-1">
-            <Text className="font-sans text-[12px] text-ink-muted">Reagentes</Text>
-            <Text className="font-sans-bold text-[18px] text-ink">{counts.reagents}</Text>
-          </View>
-          <View className="min-w-[80px] gap-1">
-            <Text className="font-sans text-[12px] text-ink-muted">Não reag.</Text>
-            <Text className="font-sans-bold text-[18px] text-ink">{counts.nonReagents}</Text>
-          </View>
+          {classRows(editor.labels, counts).map(({ label, count }) => (
+            <View key={label.key} className="min-w-[80px] gap-1">
+              <Text numberOfLines={1} className="font-sans text-[12px] text-ink-muted">{label.name}</Text>
+              <Text className="font-sans-bold text-[18px] text-ink">{count}</Text>
+            </View>
+          ))}
           <View className="min-w-[80px] gap-1">
             <Text className="font-sans text-[12px] text-ink-muted">Total</Text>
-            <Text className="font-sans-bold text-[18px] text-ink">{counts.total}</Text>
+            <Text className="font-sans-bold text-[18px] text-ink">{total}</Text>
           </View>
         </View>
       </Dialog>
@@ -425,6 +576,8 @@ export default function AnnotationScreen() {
       </Dialog>
 
       <VersionHistoryDialog
+        labels={editor.labels}
+        image={{ uri: editor.imageUrl ?? image.imageUrl, width: image.width, height: image.height }}
         visible={historyOpen}
         onClose={() => {
           setHistoryOpen(false);

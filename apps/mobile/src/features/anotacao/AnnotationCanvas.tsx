@@ -6,6 +6,9 @@
  *  - Caixa: arrastar desenha; um toque simples cria uma caixa padrão.
  *  - Polígono: toques sucessivos criam vértices; tocar no 1º vértice (ou "Concluir") fecha, com 3 ou mais.
  *  - Mover/Selecionar: arrastar uma marcação a move; arrastar o fundo move a imagem; toque abre o menu.
+ *  - Segmentar (web): um clique segmenta a região sob o cursor (polígono editável); arrastar move a imagem.
+ *  - Polígono selecionado: arrastar um vértice o move; arrastar o meio de uma borda cria um vértice;
+ *    dois toques num vértice o removem (mínimo de 3).
  *  - Toque longo (ou clique direito na web) sobre uma marcação abre o menu: trocar label, aceitar, excluir.
  *  - Dois dedos: pinça dá zoom e o arrasto move. Web: roda do mouse dá zoom; espaço/Alt + arrastar move.
  */
@@ -26,6 +29,8 @@ import {
   zoomAt,
 } from '@/features/anotacao/geometry';
 import { MarksLayer } from '@/features/anotacao/MarksLayer';
+import { dropVertex, type Handle, insertVertex, moveVertex, pickHandle, polygonCenter, removeVertex } from '@/features/anotacao/polygonEdit';
+import type { ProjectLabel } from '@/utils/classes';
 import type { Tool } from '@/state/editorStore';
 import type { AnnotationMark, MarkLabel } from '@/types';
 
@@ -51,23 +56,36 @@ interface Props {
   /** Abre o menu da marcação na posição (x, y) da tela, relativa ao canvas. */
   onMarkMenu: (id: string, x: number, y: number) => void;
   onZoomChange?: (zoom: number) => void;
+  /** Ferramenta Segmentar: clique (sem arrastar) dentro da imagem, em %. */
+  onSegment?: (pct: { x: number; y: number }) => void;
+  /** Classes do projeto (R-24): cor e símbolo de cada marcação. */
+  labels?: ProjectLabel[];
 }
 
-type Mode = 'none' | 'pan' | 'pinch' | 'point' | 'box' | 'polygon' | 'move';
+type Mode = 'none' | 'pan' | 'pinch' | 'point' | 'box' | 'polygon' | 'move' | 'segment' | 'vertex';
 
 const TAP_SLOP = 6;
 const LONG_PRESS_MS = 500;
 const LOUPE = 96;
 const LOUPE_ZOOM = 2.5;
 
+/** Alça (vértice ou meio de borda) do polígono selecionado sob o toque, se houver. */
+function selectedPolygonHandle(p: Props, f: Frame, vp: Viewport, pt: { x: number; y: number }): Handle | null {
+  const sel = p.marks.find((m) => m.id === p.selectedId);
+  if (!sel || sel.type !== 'polygon' || !sel.points?.length || p.readOnly) return null;
+  return pickHandle(sel.points, (q) => toScreen(f, vp, q.x, q.y), pt.x, pt.y, 12);
+}
+
 export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function AnnotationCanvas(props, ref) {
-  const { uri, imageWidth, imageHeight, marks, selectedId, darkBackground, showGrid, tool } = props;
+  const { uri, imageWidth, imageHeight, marks, selectedId, darkBackground, showGrid, tool, labels } = props;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewport, setViewport] = useState<Viewport>({ zoom: 1, panX: 0, panY: 0 });
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null);
   const [draftBox, setDraftBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [draftPolygon, setDraftPolygon] = useState<{ x: number; y: number }[]>([]);
   const [dragging, setDragging] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  // Edição de vértice em andamento: os pontos do polígono enquanto o dedo/mouse arrasta.
+  const [vertexDrag, setVertexDrag] = useState<{ id: string; points: { x: number; y: number }[] } | null>(null);
 
   const viewRef = useRef<ComponentRef<typeof View>>(null);
   const origin = useRef({ x: 0, y: 0 });
@@ -107,6 +125,9 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
     startDist: 0,
     startMid: { x: 0, y: 0 },
     markId: null as string | null,
+    handle: null as Handle | null,
+    basePoints: [] as { x: number; y: number }[],
+    lastTap: { at: 0, index: -1 },
     moved: false,
     longPressed: false,
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -136,6 +157,19 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             s.mode = 'pinch';
           } else if (modifier.current.pan || middleButton || p.readOnly) {
             s.mode = 'pan';
+          } else if ((p.tool === 'select' || p.tool === 'segment') && selectedPolygonHandle(p, f, vp, pt)) {
+            // Alça de vértice do polígono selecionado: mover, inserir ou (dois toques) remover.
+            const sel = p.marks.find((m) => m.id === p.selectedId)!;
+            const handle = selectedPolygonHandle(p, f, vp, pt)!;
+            s.mode = 'vertex';
+            s.markId = sel.id;
+            s.handle = handle;
+            s.basePoints = handle.kind === 'mid'
+              ? insertVertex(sel.points ?? [], handle.index, toImagePct(f, vp, pt.x, pt.y))
+              : (sel.points ?? []);
+            if (handle.kind === 'mid') s.handle = { kind: 'vertex', index: handle.index + 1 };
+          } else if (p.tool === 'segment') {
+            s.mode = 'segment';
           } else if (p.tool === 'select') {
             const hit = hitTest(f, vp, p.marks, pt.x, pt.y);
             s.mode = hit ? 'move' : 'pan';
@@ -206,6 +240,16 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
               if (s.markId && s.moved) setDragging({ id: s.markId, dx: (gs.dx / r.width) * 100, dy: (gs.dy / r.height) * 100 });
               break;
             }
+            case 'segment':
+              // Arrastar com a ferramenta Segmentar move a imagem.
+              if (s.moved) setViewport({ ...s.startVp, panX: s.startVp.panX + gs.dx, panY: s.startVp.panY + gs.dy });
+              break;
+            case 'vertex': {
+              if (!s.markId || !s.handle) break;
+              const at = toImagePct(f, vp, pt.x, pt.y);
+              setVertexDrag({ id: s.markId, points: moveVertex(s.basePoints, s.handle.index, { x: roundPct(at.x), y: roundPct(at.y) }) });
+              break;
+            }
           }
         },
         onPanResponderRelease: (e, gs) => {
@@ -248,6 +292,29 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
               else setDraftPolygon([...draft, { x: roundPct(pct.x), y: roundPct(pct.y) }]);
               break;
             }
+            case 'segment':
+              if (!s.moved && pct.inside) p.onSegment?.({ x: roundPct(pct.x), y: roundPct(pct.y) });
+              break;
+            case 'vertex': {
+              const mark = p.marks.find((m) => m.id === s.markId);
+              if (!mark || !s.handle) break;
+              let points = s.basePoints;
+              if (s.moved) {
+                const at = toImagePct(f, vp, pt.x, pt.y);
+                // Soltar em cima do vizinho junta os dois (limpa vértices amontoados).
+                points = dropVertex(s.basePoints, s.handle.index, { x: roundPct(at.x), y: roundPct(at.y) }, (q) => toScreen(f, vp, q.x, q.y), 10);
+              } else if (points === mark.points) {
+                // Toque sem arrastar num vértice: o segundo toque seguido remove (mínimo de 3).
+                const now = Date.now();
+                const double = now - s.lastTap.at < 400 && s.lastTap.index === s.handle.index;
+                s.lastTap = { at: now, index: s.handle.index };
+                if (!double) break;
+                points = removeVertex(points, s.handle.index);
+              }
+              if (points !== mark.points) p.onReplaceMark({ ...mark, points, ...polygonCenter(points) });
+              setVertexDrag(null);
+              break;
+            }
             case 'move': {
               const mark = p.marks.find((m) => m.id === s.markId);
               if (mark && s.moved) {
@@ -268,6 +335,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
           setLoupe(null);
           setDraftBox(null);
           setDragging(null);
+          setVertexDrag(null);
         },
       }),
     [],
@@ -319,7 +387,11 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
   const rect = imageRect(frame, viewport);
   const shownMarks = dragging
     ? marks.map((m) => (m.id === dragging.id ? moveMark(m, dragging.dx, dragging.dy) : m))
-    : marks;
+    : vertexDrag
+      ? marks.map((m) => (m.id === vertexDrag.id ? { ...m, points: vertexDrag.points } : m))
+      : marks;
+  // Alças de vértice: polígono selecionado, com Selecionar ou Segmentar.
+  const editable = !props.readOnly && (tool === 'select' || tool === 'segment');
 
   // Lupa: recorte 2,5x da imagem sob o dedo, desenhado acima dele (RNF-10).
   let loupeView = null;
@@ -366,7 +438,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             cachePolicy="none"
             style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.width, height: rect.height, opacity: 0.95 }}
           />
-          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} />
+          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} labels={labels} showHandles={editable} />
         </View>
       ) : null}
       {loupeView}

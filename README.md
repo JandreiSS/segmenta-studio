@@ -1,8 +1,8 @@
 <div align="center">
 
-# Ki67
+# Segmenta Studio
 
-**Anotação cega e versionada de imagens de imuno-histoquímica Ki-67, na web, no Android e no iOS, a partir de uma única base de código.**
+**Anotação cega e versionada de imagens por classes definidas em cada projeto, na web, no Android e no iOS, a partir de uma única base de código.**
 
 [![Status: MVP em teste](https://img.shields.io/badge/status-MVP%20em%20teste-0F766E)](docs/03-planejamento.md)
 [![Plataformas: web, Android e iOS](https://img.shields.io/badge/plataformas-web%20%7C%20Android%20%7C%20iOS-334155)](docs/01-visao-e-requisitos.md#7-requisitos-não-funcionais)
@@ -17,11 +17,11 @@
 </div>
 
 > [!NOTE]
-> **MVP em teste.** O app (Segmenta Studio Ki-67 IHC) está implementado: banco com as regras de cegamento, versões e log, Edge Functions e todas as telas dos quatro papéis. Ele já roda em **modo demonstração**, sem nenhuma conta em nuvem. O teste com um projeto Supabase e um bucket R2 reais e nos celulares ainda está em andamento; a situação detalhada está em [03 · Planejamento](docs/03-planejamento.md#1-marcos-e-entregas). As imagens abaixo são os protótipos iniciais.
+> **MVP em teste.** O app (Segmenta Studio) está implementado: banco com as regras de cegamento, versões e log, Edge Functions e todas as telas dos quatro papéis. Ele já roda em **modo demonstração**, sem nenhuma conta em nuvem. O teste com um projeto Supabase e um bucket R2 reais e nos celulares ainda está em andamento; a situação detalhada está em [03 · Planejamento](docs/03-planejamento.md#1-marcos-e-entregas). As imagens abaixo são os protótipos iniciais.
 
 ## O que é
 
-O **Ki67** é uma plataforma para estudos com o marcador Ki-67. O gestor do projeto distribui imagens de lâminas a quantos avaliadores quiser, cada avaliador marca de forma independente e cega quais núcleos são reagentes (marrons) e quais não são (azul-claros), e um validador compara as análises da mesma imagem com métricas de concordância. Cada salvamento vira uma versão e cada ação entra num log que ninguém altera.
+O **Segmenta Studio** é uma plataforma genérica de anotação de imagens para pesquisa. Cada projeto define as próprias **classes** de marcação (por exemplo, núcleos reagentes e não reagentes num estudo de Ki-67, ou qualquer outra divisão que o estudo precise). O gestor do projeto distribui as imagens à equipe, cada avaliador marca de forma independente e cega, e um validador compara as análises da mesma imagem pela contagem de cada classe e pela concordância espacial. Versões só nascem quando o avaliador salva de propósito, e cada ação entra num log que ninguém altera. O nome do repositório (`ki67`) vem do primeiro estudo que usou a plataforma.
 
 <p align="center">
   <img src="docs/img/prototipo-anotacao-web.svg" alt="Protótipo da tela de anotação na web: imagem com núcleos marcados como reagentes e não reagentes, ferramentas à esquerda e painel de labels, contagem, observação e botão Finalizar análise à direita" width="100%">
@@ -47,15 +47,15 @@ Cada passo gera um registro no log de auditoria. O gestor define o N de cada lot
 
 | No MVP | Na fase 2 |
 | --- | --- |
-| Login com e-mail, senha e código enviado por e-mail (2FA) | Aba Em andamento |
+| Login com e-mail e senha (o 2FA por e-mail está desligado a pedido do professor; volta pela opção `require_two_factor`) | Aba Em andamento |
 | Usuários e papéis cadastrados pelo admin; projetos conduzidos por um gestor | Diff entre versões |
 | Upload em lote, com hash SHA-256 de cada original e remoção de metadados | Versionamento das imagens |
-| Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer | Labels configuráveis |
-| Pré-marcação dos núcleos não reagentes e imagem já pré-anotada | Reabertura de análise finalizada |
-| Índice Ki-67 calculado na tela | Modo offline completo |
-| Comparação das N análises e métricas de concordância | |
+| Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer; **Segmentar** (web): um clique desenha o polígono do núcleo, com vértices editáveis; **Pré-marcar por exemplo** (web): acha as regiões parecidas com os exemplos da classe ativa | Ferramentas de desenho de consenso |
+| Classes por projeto (até 20 ativas), editadas pelo admin e pelo gestor, com histórico destacado | Reabertura de análise finalizada |
+| Pré-marcação por cor (imuno-histoquímica) nos projetos com as classes padrão | Modo offline completo |
+| Comparação das N análises: contagem por classe, concordância espacial e consenso | |
 | Cegamento garantido pelo banco (RLS), não só pela tela | |
-| Salvamento automático, rascunho no aparelho, versões e histórico com restauração | |
+| Rascunho automático (no aparelho e no servidor, sem poluir o histórico), versões só no "Salvar", histórico com restauração | |
 | Log de auditoria que ninguém edita ou apaga | |
 | Exportação no formato do Labelme e em CSV | |
 
@@ -100,11 +100,17 @@ cd ki67
 npm install
 ```
 
+Crie o arquivo `apps/mobile/.env` só com a linha abaixo. Desde o R-13, a demonstração precisa ser pedida de forma explícita: sem `.env`, o app mostra "App sem configuração" em vez de abrir com dados de exemplo.
+
+```bash
+EXPO_PUBLIC_DEMO=true
+```
+
 ```bash
 npm run dev:web
 ```
 
-Abra <http://localhost:8081>. Sem o arquivo `apps/mobile/.env`, o app entra em **modo demonstração**: os botões abaixo do login preenchem uma conta de cada papel, qualquer código de 6 dígitos passa no 2FA e os dados ficam só na memória (somem ao recarregar a página).
+Abra <http://localhost:8081>. No **modo demonstração**, os botões abaixo do login preenchem uma conta de cada papel, o login entra direto (sem código) e os dados ficam só na memória (somem ao recarregar a página).
 
 - **Android:** `npm run dev:android` com o emulador aberto, ou `npm run dev:app` e escaneie o QR code com o Expo Go.
 - **iOS:** `npm run dev:app` e escaneie o QR code com a câmera do iPhone.
@@ -130,7 +136,8 @@ Todos rodam na pasta `ki67`.
 | `npm run dev:web` | Abre o app no navegador, em http://localhost:8081 |
 | `npm run dev:app` | Inicia o Expo (Metro) e mostra o QR code para o Expo Go |
 | `npm run dev:android` | Abre o app no emulador Android |
-| `npm test` | Testes do índice Ki-67, da limpeza de metadados e da pré-anotação |
+| `npm run gen:types` | Regera os tipos do app a partir do banco local (rode depois de criar uma migração; o CI confere) |
+| `npm test` | Testes das classes e contagens, da limpeza de metadados, do rascunho e da pré-anotação |
 | `npm run typecheck` | Checagem de tipos do TypeScript |
 | `npm run lint` | ESLint |
 
@@ -138,7 +145,8 @@ Todos rodam na pasta `ki67`.
 
 | Sintoma | Solução |
 | --- | --- |
-| O app abre em modo demonstração mesmo com o `.env` | O arquivo precisa estar em `apps/mobile/.env`. Pare o Expo e rode `npm run dev:web` de novo |
+| O app abre em modo demonstração mesmo com o `.env` | Tire a linha `EXPO_PUBLIC_DEMO=true`: ela vale mais que o Supabase. Pare o Expo e rode `npm run dev:web` de novo |
+| O app mostra "App sem configuração" | Falta o `apps/mobile/.env`, ou ele está incompleto. Preencha a URL e a chave do Supabase, ou use `EXPO_PUBLIC_DEMO=true` para a demonstração (R-13) |
 | A tela `/diagnostico` diz que o banco não foi preparado | Aplique as migrações de `supabase/migrations/` (seção 1 do [guia](docs/04-guia-de-configuracao.md)) |
 | O código 2FA não chega | Sem domínio verificado, o Resend só envia para o e-mail da própria conta. Só em desenvolvimento: deixe `RESEND_API_KEY` vazia, use `DEV_LOG_2FA_CODE=true` e leia o código em Supabase > Edge Functions > Logs |
 | A imagem não abre ou o upload falha com erro de CORS | Confira a política de CORS do bucket no R2 e se a origem do app está em `APP_ORIGINS` |
@@ -183,6 +191,8 @@ O que mora em cada pasta, e onde mexer para alterar cada coisa, está em [02 · 
 | [04 · Guia de configuração](docs/04-guia-de-configuracao.md) | Como ligar o modo real: Supabase, Cloudflare R2, e-mail do código 2FA, Edge Functions e o app |
 | [05 · Plano de refatoração](docs/05-plano-de-refatoracao.md) | O que muda depois do MVP e em que ordem: diagnóstico de segurança e LGPD, testes primeiro, separação entre frontend e backend, e o teste de cada tarefa |
 | [06 · Plano de execução](docs/06-plano-de-execucao.md) | Em que ordem a refatoração acontece: regras de negócio consolidadas, frentes de trabalho, ondas até o Laboratório, linha de corte e o que depende de autorização |
+| [07 · Privacidade e LGPD](docs/07-privacidade-lgpd.md) | Que dado pessoal o sistema guarda, onde e para quê; base legal, operadores, riscos (RIPD) e as perguntas sobre prazos de retenção que dependem do professor |
+| [09 · Passagem](docs/09-passagem.md) | O que está pronto, o que falta implantar e como continuar a refatoração |
 
 **Para contribuir:** trabalhe na sua branch pessoal, atualizada com a `main`, escreva commits no padrão Conventional Commits e abra um pull request para a `main` com a documentação atualizada. As regras completas estão em [03 · Planejamento](docs/03-planejamento.md#4-estratégia-de-branches).
 
