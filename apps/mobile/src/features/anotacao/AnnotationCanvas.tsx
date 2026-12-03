@@ -50,6 +50,8 @@ interface Props {
   readOnly?: boolean;
   darkBackground?: boolean;
   showGrid?: boolean;
+  /** Modo "Destacar": contorno amarelo em todas as marcações. */
+  highlight?: boolean;
   onAddMark: (mark: Omit<AnnotationMark, 'id' | 'createdAt' | 'isAutoSuggested'>) => void;
   onReplaceMark: (mark: AnnotationMark) => void;
   onSelect: (id: string | null) => void;
@@ -77,7 +79,7 @@ function selectedPolygonHandle(p: Props, f: Frame, vp: Viewport, pt: { x: number
 }
 
 export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function AnnotationCanvas(props, ref) {
-  const { uri, imageWidth, imageHeight, marks, selectedId, darkBackground, showGrid, tool, labels } = props;
+  const { uri, imageWidth, imageHeight, marks, selectedId, darkBackground, showGrid, tool, labels, highlight } = props;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewport, setViewport] = useState<Viewport>({ zoom: 1, panX: 0, panY: 0 });
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null);
@@ -438,7 +440,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             cachePolicy="none"
             style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.width, height: rect.height, opacity: 0.95 }}
           />
-          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} labels={labels} showHandles={editable} />
+          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} labels={labels} showHandles={editable} highlight={highlight} />
         </View>
       ) : null}
       {loupeView}

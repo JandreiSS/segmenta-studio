@@ -37,9 +37,17 @@ interface MarksLayerProps {
   labels?: ProjectLabel[];
   /** Mostra as alças de vértice do polígono selecionado (edição manual). */
   showHandles?: boolean;
+  /**
+   * Modo "Destacar": contorno amarelo forte (com borda escura por baixo) e preenchimento
+   * quase transparente, para ver o que já foi marcado mesmo quando a classe tem a cor do tecido.
+   */
+  highlight?: boolean;
 }
 
-function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS, showHandles }: MarksLayerProps) {
+const HL = '#facc15'; // amarelo do destaque
+const HL_SELECTED = '#22d3ee'; // seleção no modo destaque (o amarelo já é de todas)
+
+function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS, showHandles, highlight }: MarksLayerProps) {
   const rect = imageRect(frame, viewport);
   const r = pointRadius;
   const gridLines: React.ReactNode[] = [];
@@ -67,6 +75,32 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
         const stroke = tint ?? color;
         const selected = m.id === selectedId;
         const dashed = m.isAutoSuggested;
+        if (highlight && m.type === 'box') {
+          const a = toScreen(frame, viewport, m.x, m.y);
+          const b = toScreen(frame, viewport, m.x + (m.width ?? 8), m.y + (m.height ?? 8));
+          const box = { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+          return (
+            <G key={m.id}>
+              <Rect {...box} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={4.5} />
+              <Rect {...box} fill={color} fillOpacity={0.08} stroke={selected ? HL_SELECTED : HL} strokeWidth={2.5} strokeDasharray={dashed ? '5 3' : undefined} />
+            </G>
+          );
+        }
+        if (highlight && m.type === 'polygon' && m.points?.length) {
+          const pts = m.points.map((p) => toScreen(frame, viewport, p.x, p.y)).map((p) => `${p.x},${p.y}`).join(' ');
+          return (
+            <G key={m.id}>
+              <Polygon points={pts} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={4.5} />
+              <Polygon points={pts} fill={color} fillOpacity={0.08} stroke={selected ? HL_SELECTED : HL} strokeWidth={2.5} strokeDasharray={dashed ? '4 3' : undefined} />
+              {selected && showHandles
+                ? m.points.map((q, i) => {
+                    const s = toScreen(frame, viewport, q.x, q.y);
+                    return <Rect key={`v${i}`} x={s.x - 4.5} y={s.y - 4.5} width={9} height={9} fill="#fff" stroke="#0e7490" strokeWidth={1.5} />;
+                  })
+                : null}
+            </G>
+          );
+        }
         if (m.type === 'box') {
           const a = toScreen(frame, viewport, m.x, m.y);
           const b = toScreen(frame, viewport, m.x + (m.width ?? 8), m.y + (m.height ?? 8));
@@ -104,8 +138,14 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
         const p = toScreen(frame, viewport, m.x, m.y);
         return (
           <G key={m.id}>
-            {dashed ? <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={color} strokeOpacity={0.6} strokeWidth={2} strokeDasharray="3 2" /> : null}
-            {selected ? <Circle cx={p.x} cy={p.y} r={r + 6} fill="none" stroke="#fbbf24" strokeWidth={2.5} /> : null}
+            {highlight ? (
+              <>
+                <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={4} />
+                <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={selected ? HL_SELECTED : HL} strokeWidth={2.5} strokeDasharray={dashed ? '3 2' : undefined} />
+              </>
+            ) : null}
+            {dashed && !highlight ? <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={color} strokeOpacity={0.6} strokeWidth={2} strokeDasharray="3 2" /> : null}
+            {selected && !highlight ? <Circle cx={p.x} cy={p.y} r={r + 6} fill="none" stroke="#fbbf24" strokeWidth={2.5} /> : null}
             <PointSymbol x={p.x} y={p.y} r={r} symbol={label.symbol} color={color} tint={tint} />
           </G>
         );

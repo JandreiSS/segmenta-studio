@@ -6,6 +6,7 @@ import {
   Contrast,
   Grid3x3,
   Hexagon,
+  Highlighter,
   Maximize2,
   MousePointer2,
   Redo2,
@@ -18,6 +19,7 @@ import {
   ZoomOut,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -99,6 +101,8 @@ function polygonAreaPct(points: { x: number; y: number }[]): number {
   return Math.abs(a) / 2;
 }
 
+const HIGHLIGHT_KEY = 'segmenta.destacar';
+
 export default function AnnotationScreen() {
   const { imageId, historico } = useLocalSearchParams<{ imageId: string; historico?: string }>();
   const { width } = useWindowDimensions();
@@ -119,6 +123,18 @@ export default function AnnotationScreen() {
   const tools = canSegment() ? [...TOOLS, SEGMENT_TOOL] : TOOLS;
   const [dark, setDark] = useState(true);
   const [grid, setGrid] = useState(true);
+  // "Destacar": contorno amarelo em todas as marcações; fica ligado entre as sessões.
+  const [highlight, setHighlight] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(HIGHLIGHT_KEY)
+      .then((v) => setHighlight(v === '1'))
+      .catch(() => undefined);
+  }, []);
+  const toggleHighlight = () =>
+    setHighlight((h) => {
+      AsyncStorage.setItem(HIGHLIGHT_KEY, h ? '0' : '1').catch(() => undefined);
+      return !h;
+    });
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -340,6 +356,7 @@ export default function AnnotationScreen() {
           selectedId={editor.selectedMarkId}
           darkBackground={dark}
           showGrid={grid}
+          highlight={highlight}
           onAddMark={editor.addMark}
           onReplaceMark={editor.replaceMark}
           onSelect={editor.selectMark}
@@ -396,6 +413,7 @@ export default function AnnotationScreen() {
             <View className="mx-2 my-1 h-px bg-line" />
             <ToolButton icon={Contrast} label="Fundo" active={!dark} onPress={() => setDark((d) => !d)} />
             <ToolButton icon={Grid3x3} label="Grade" active={grid} onPress={() => setGrid((g) => !g)} />
+            <ToolButton icon={Highlighter} label="Destacar" active={highlight} onPress={toggleHighlight} />
           </View>
         ) : null}
 
@@ -407,6 +425,7 @@ export default function AnnotationScreen() {
                 <ToolButton key={t.tool} icon={t.icon} label={t.label} active={editor.tool === t.tool} onPress={() => editor.setTool(t.tool)} />
               ))}
               {!sideToolbar ? <ToolButton icon={Undo2} label="Desfazer" disabled={!editor.undoStack.length} onPress={editor.undo} /> : null}
+              {!sideToolbar ? <ToolButton icon={Highlighter} label="Destacar" active={highlight} onPress={toggleHighlight} /> : null}
             </ScrollView>
             <Pressable
               onPress={() => {
