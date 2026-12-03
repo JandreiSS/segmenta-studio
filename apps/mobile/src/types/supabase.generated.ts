@@ -725,6 +725,9 @@ isOneToOne: false
 "set_pre_annotation":
 { Args: { "p_device"?: string,"p_image_version_id": string,"p_marks": Json }; Returns: Json
                            },
+"storage_used_bytes":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "submit_validation":
 { Args: { "p_adopted_blind_code"?: string,"p_consensus_marks"?: Json,"p_device"?: string,"p_image_id": string,"p_justification": string,"p_kind": Database["public"]['Enums']["validation_kind"] }; Returns: Json
                            },
