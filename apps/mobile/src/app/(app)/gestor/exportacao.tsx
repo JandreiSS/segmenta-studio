@@ -11,7 +11,6 @@ import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
-import { isDemo } from '@/data/mode';
 import * as repo from '@/data/repo';
 import { saveTextFile } from '@/services/download';
 import { useAppStore } from '@/state/appStore';
@@ -92,7 +91,7 @@ export default function AnalysesExportScreen() {
 
   // No modo real, o histórico da análise é carregado ao abrir a comparação.
   const openCompare = async (r: Row) => {
-    if (!isDemo && !r.analysis.history.length) {
+    if (!r.analysis.history.length) {
       const history = await repo.loadHistory(r.analysis.id).catch(() => []);
       useAppStore.setState((s) => ({ analyses: s.analyses.map((a) => (a.id === r.analysis.id ? { ...a, history } : a)) }));
       setComparing({ ...r, analysis: { ...r.analysis, history } });

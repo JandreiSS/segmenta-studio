@@ -1,5 +1,5 @@
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router';
-import { WifiOff } from 'lucide-react-native';
+import { HardDrive, WifiOff } from 'lucide-react-native';
 import { type ComponentRef, useEffect, useRef } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,17 @@ const ROLE_DISPLAY: Record<UserRole, string> = {
   Validador: 'Validador',
   Avaliador: 'Avaliador',
 };
+
+/** Uso local (sem login): projetos deste computador e o editor. */
+function localNav(pathname: string, historicoParam: string | undefined, targetImage: string | null): NavItem[] {
+  const onAnnotation = pathname.startsWith('/avaliador/anotacao') || pathname.startsWith('/avaliador/finalizada');
+  const onHistory = pathname.startsWith('/avaliador/anotacao') && historicoParam === '1';
+  return [
+    { label: 'Meus projetos', href: '/local', active: pathname.startsWith('/local') },
+    { label: 'Anotação', href: (targetImage ? `/avaliador/anotacao/${targetImage}` : '/local') as Href, active: onAnnotation && !onHistory },
+    { label: 'Histórico', href: (targetImage ? `/avaliador/anotacao/${targetImage}?historico=1` : '/local') as Href, active: onHistory },
+  ];
+}
 
 function navFor(
   role: UserRole,
@@ -96,6 +107,7 @@ export function TopHeader() {
   const setActiveRole = useAppStore((s) => s.setActiveRole);
   const showToast = useAppStore((s) => s.showToast);
   const logout = useAppStore((s) => s.logout);
+  const localMode = useAppStore((s) => s.localMode);
 
   if (!user) return null;
 
@@ -103,7 +115,9 @@ export function TopHeader() {
   const roles = ROLE_ORDER.filter((r) => user.roles.includes(r));
   const fallbackAssigned = images.find((i) => i.assignedEvaluatorIds.includes(user.id))?.id ?? null;
   const fallbackReady = images.find((i) => (i.status === 'pronta_para_validacao' || i.status === 'validada') && !i.assignedEvaluatorIds.includes(user.id))?.id ?? null;
-  const items = navFor(activeRole, pathname, params.historico, lastImage ?? fallbackAssigned, lastComparison ?? fallbackReady);
+  const items = localMode
+    ? localNav(pathname, params.historico, lastImage)
+    : navFor(activeRole, pathname, params.historico, lastImage ?? fallbackAssigned, lastComparison ?? fallbackReady);
 
   const changeRole = (role: UserRole) => {
     if (role === activeRole) return;
@@ -117,7 +131,7 @@ export function TopHeader() {
       <View className="min-h-[69px] flex-row flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-12">
         <View className="flex-1 flex-row flex-wrap items-center gap-4 lg:gap-10">
           <Pressable
-            onPress={() => router.replace(roleHome(activeRole))}
+            onPress={() => router.replace(localMode ? '/local' : roleHome(activeRole))}
             accessibilityRole="link"
             accessibilityLabel="Início"
             className="min-h-10 flex-row items-center"
@@ -128,6 +142,29 @@ export function TopHeader() {
           <NavTabs items={items} />
         </View>
 
+        {localMode ? (
+          <View className="flex-row items-center gap-3">
+            <Pressable
+              onPress={() => showToast('Uso local: as imagens e as anotações ficam só neste computador.')}
+              accessibilityLabel="Uso local, sem login"
+              className="flex-row items-center gap-1.5 rounded-[8px] border border-line bg-surface-subtle px-2.5 py-1.5"
+            >
+              <HardDrive size={14} color="#334155" />
+              {!compact ? <Text className="font-sans-semibold text-[12px] text-ink">Uso local · sem login</Text> : null}
+            </Pressable>
+            <Pressable
+              onPress={async () => {
+                await logout();
+                router.replace('/login');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Entrar com conta"
+              className="h-9 items-center justify-center rounded-[8px] px-3 web:hover:bg-surface-alt"
+            >
+              <Text className="font-sans-semibold text-[14px] text-primary">Entrar com conta</Text>
+            </Pressable>
+          </View>
+        ) : (
         <View className="flex-row items-center gap-3">
           {!isOnline ? (
             <Pressable
@@ -188,6 +225,7 @@ export function TopHeader() {
             </Pressable>
           </View>
         </View>
+        )}
       </View>
     </View>
   );

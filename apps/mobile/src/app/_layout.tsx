@@ -42,7 +42,7 @@ export default function RootLayout() {
 
   if (!ready) return null;
 
-  // R-13: sem Supabase e sem EXPO_PUBLIC_DEMO=true, o app não cai sozinho na demonstração.
+  // R-13: sem Supabase configurado, o app mostra o erro em vez de abrir.
   if (DATA_MODE === 'sem-config') return <ConfigError />;
 
   return (
@@ -66,9 +66,6 @@ function ConfigError() {
         <Text className="font-sans text-[14px] leading-[21px] text-ink-muted">
           Não encontramos a configuração do Supabase. Preencha EXPO_PUBLIC_SUPABASE_URL e
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY em apps/mobile/.env (veja o .env.example) e reinicie o app.
-        </Text>
-        <Text className="font-sans text-[14px] leading-[21px] text-ink-muted">
-          Para usar só os dados de demonstração, defina EXPO_PUBLIC_DEMO=true.
         </Text>
       </View>
     </View>

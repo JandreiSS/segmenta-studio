@@ -1,0 +1,33 @@
+# Portaria do Segmenta Studio: só o que o app usa passa. Tudo o mais responde 404.
+# SITE = ":80" (HTTP, atrás de um túnel/proxy). SITE = domínio (VM com IP público):
+# o Caddy tira e renova sozinho o certificado HTTPS (Let's Encrypt).
+{
+	admin off
+}
+
+{$SITE::80} {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+
+	# Imagens: URLs assinadas (S3). O Host precisa ser o mesmo que entrou na assinatura.
+	@arquivos path /{$S3_BUCKET}/*
+	handle @arquivos {
+		reverse_proxy armazenamento:9000 {
+			header_up Host {$HOST_PUBLICO}
+		}
+	}
+
+	# API do Supabase usada pelo app (login, dados com RLS, Edge Functions).
+	@api path /auth/v1/* /rest/v1/* /functions/v1/*
+	handle @api {
+		reverse_proxy api-gw:8000
+	}
+
+	handle {
+		respond 404
+	}
+}

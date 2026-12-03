@@ -6,5 +6,6 @@ import { roleHome, useAppStore } from '@/state/appStore';
 export default function Index() {
   const user = useAppStore((s) => s.currentUser);
   const role = useAppStore((s) => s.activeRole);
-  return <Redirect href={user ? roleHome(role) : '/login'} />;
+  const localMode = useAppStore((s) => s.localMode);
+  return <Redirect href={localMode ? '/local' : user ? roleHome(role) : '/login'} />;
 }

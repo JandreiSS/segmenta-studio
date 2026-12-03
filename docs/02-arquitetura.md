@@ -47,7 +47,7 @@ flowchart LR
     App -.->|"PUT e GET por URL<br/>assinada"| ARQ
 ```
 
-Com `EXPO_PUBLIC_DEMO=true`, o app abre em **modo demonstração**: os mesmos fluxos, com dados em memória (`src/data/mockData.ts`). Desde o R-13, a demonstração nunca liga sozinha. Sem o Supabase configurado e sem essa variável, o app mostra "App sem configuração", e o `npm run build:web` falha (`scripts/checar-ambiente.mjs`). Isso permite mostrar e testar as telas sem nenhuma conta em nuvem. O passo a passo para ligar o modo real está em [04 · Guia de configuração](04-guia-de-configuracao.md).
+O app só funciona com o Supabase configurado. Sem ele, mostra "App sem configuração", e o `npm run build:web` falha (`scripts/checar-ambiente.mjs`). O modo demonstração (dados em memória) foi retirado em 03/12/2026. O passo a passo da configuração está em [04 · Guia de configuração](04-guia-de-configuracao.md).
 
 ## 2. Camadas do app
 
@@ -773,7 +773,7 @@ Versões fixadas pelo Expo SDK 58 (`npx expo install` escolhe as compatíveis).
 | D10 | Pré-anotação calculada uma vez por imagem, no upload, e guardada (**suspensa em 01/12/2026**: com o app genérico, as sugestões vêm do pré-marcar por exemplo, a partir das marcações do próprio avaliador; a mesma sugestão para todos deixa de valer) | Todos os avaliadores recebem exatamente a mesma sugestão, o que permite medir o viés dela (Q2), e abrir a imagem não espera processamento | Calcular no aparelho a cada abertura (resultados diferentes por plataforma e lento no celular) |
 | D11 | Papel de gestor do projeto separado do administrador | Quem conduz o estudo organiza o próprio projeto, e o administrador do sistema não precisa ver nenhuma anotação | Administrador fazendo tudo (concentra acesso e não escala para vários estudos) |
 | D12 | Pré-anotação calculada no navegador do gestor, no momento do upload | Sem servidor próprio para processar imagens; o canvas do navegador decodifica JPEG e PNG | Edge Function com decodificação de imagem (limite de memória e tempo); serviço separado (mais uma peça para hospedar) |
-| D13 | Modo demonstração com dados em memória, só com `EXPO_PUBLIC_DEMO=true` (R-13; antes ligava sozinho quando faltava o `.env`) | As telas podem ser mostradas e testadas sem conta em nuvem, e os dois modos usam os mesmos tipos | Exigir Supabase até para ver as telas |
+| D13 | ~~Modo demonstração com dados em memória~~ (retirado em 03/12/2026: o app usa só o Supabase) | As telas podem ser mostradas e testadas sem conta em nuvem, e os dois modos usam os mesmos tipos | Exigir Supabase até para ver as telas |
 
 ### Limitações conhecidas
 

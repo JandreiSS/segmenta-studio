@@ -2,62 +2,103 @@
 
 # Segmenta Studio
 
-**Anotação cega e versionada de imagens por classes definidas em cada projeto, na web, no Android e no iOS, a partir de uma única base de código.**
+**Anote imagens de pesquisa por classes que você mesmo define: sozinho, no seu computador, ou em equipe, às cegas e com versões.**
 
-[![Status: MVP em teste](https://img.shields.io/badge/status-MVP%20em%20teste-0F766E)](docs/03-planejamento.md)
-[![Plataformas: web, Android e iOS](https://img.shields.io/badge/plataformas-web%20%7C%20Android%20%7C%20iOS-334155)](docs/01-visao-e-requisitos.md#7-requisitos-não-funcionais)
+[![Abrir no navegador](https://img.shields.io/badge/abrir-segmentastudio.pages.dev-1D4ED8?logo=googlechrome&logoColor=white)](https://segmentastudio.pages.dev)
+[![Baixar para Windows e Linux](https://img.shields.io/badge/baixar-Windows%20%7C%20Linux-0F766E?logo=github&logoColor=white)](https://github.com/JandreiSS/segmenta-studio/releases)
+[![IA no computador](https://img.shields.io/badge/IA-DINO%20%2B%20SAM%20%C2%B7%20YOLOE%20%C2%B7%20SAM%203-7C3AED)](docs/10-desktop-e-ia.md)
 [![Expo SDK 58](https://img.shields.io/badge/Expo%20SDK-58-000020?logo=expo&logoColor=white)](https://docs.expo.dev/versions/latest/)
-[![TypeScript 6.0](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%2017-3FCF8E?logo=supabase&logoColor=white)](https://supabase.com/docs)
-[![Cloudflare R2](https://img.shields.io/badge/Cloudflare-R2-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/r2/)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-yellow)](LICENSE)
 
-[Visão e requisitos](docs/01-visao-e-requisitos.md) · [Arquitetura](docs/02-arquitetura.md) · [Planejamento](docs/03-planejamento.md) · [Guia de configuração](docs/04-guia-de-configuracao.md)
+[Usar agora](https://segmentastudio.pages.dev) · [Baixar o app](https://github.com/JandreiSS/segmenta-studio/releases) · [Desktop e IA](docs/10-desktop-e-ia.md) · [Arquitetura](docs/02-arquitetura.md) · [Guia de configuração](docs/04-guia-de-configuracao.md) · [Equipe](#equipe)
 
 </div>
 
-> [!NOTE]
-> **MVP em teste.** O app (Segmenta Studio) está implementado: banco com as regras de cegamento, versões e log, Edge Functions e todas as telas dos quatro papéis. Ele já roda em **modo demonstração**, sem nenhuma conta em nuvem. O teste com um projeto Supabase e um bucket R2 reais e nos celulares ainda está em andamento; a situação detalhada está em [03 · Planejamento](docs/03-planejamento.md#1-marcos-e-entregas). As imagens abaixo são os protótipos iniciais.
-
-## O que é
-
-O **Segmenta Studio** é uma plataforma genérica de anotação de imagens para pesquisa. Cada projeto define as próprias **classes** de marcação (por exemplo, núcleos reagentes e não reagentes num estudo de Ki-67, ou qualquer outra divisão que o estudo precise). O gestor do projeto distribui as imagens à equipe, cada avaliador marca de forma independente e cega, e um validador compara as análises da mesma imagem pela contagem de cada classe e pela concordância espacial. Versões só nascem quando o avaliador salva de propósito, e cada ação entra num log que ninguém altera. O nome do repositório (`ki67`) vem do primeiro estudo que usou a plataforma.
-
 <p align="center">
-  <img src="docs/img/prototipo-anotacao-web.svg" alt="Protótipo da tela de anotação na web: imagem com núcleos marcados como reagentes e não reagentes, ferramentas à esquerda e painel de labels, contagem, observação e botão Finalizar análise à direita" width="100%">
+  <img src="docs/img/prototipo-anotacao-web.svg" alt="Tela de anotação: imagem com núcleos marcados por classe, ferramentas à esquerda e, à direita, as classes com a contagem, a observação e o botão Finalizar" width="100%">
 </p>
-<p align="center">
-  <img src="docs/img/prototipo-mobile.svg" alt="Protótipos no celular: código de segundo fator enviado por e-mail, lista de imagens pendentes e anotação por toque com lupa sobre o núcleo" width="100%">
-</p>
-<p align="center"><sub>Protótipos de baixa fidelidade. Capturas reais e um GIF da anotação vão substituir estas imagens.</sub></p>
 
-### Como funciona
+## Para que serve
+
+Contar e delimitar estruturas em imagens (núcleos, células, mitoses, qualquer coisa que o estudo precise) é um trabalho lento, e o resultado de uma pessoa só não basta para a pesquisa. O **Segmenta Studio** cuida das duas pontas:
+
+- **Quem quer anotar as próprias imagens** abre o app, cria um projeto com as suas classes e anota, **sem conta e sem enviar nada para a internet**.
+- **Quem conduz um estudo** distribui as imagens a vários avaliadores, que anotam **às cegas**, sem ver o trabalho dos outros. Depois, um validador compara as análises pela contagem de cada classe e pela concordância espacial.
+
+Em qualquer dos casos, cada "Salvar" vira uma **versão** que não se apaga, e o resultado sai em **CSV** ou no formato do **Labelme**.
+
+## Três jeitos de usar
+
+| | 🌐 No navegador | 💻 App de desktop | 👥 Projeto cego (com conta) |
+| --- | --- | --- | --- |
+| **Para quem** | Quem quer anotar já, sem instalar nada | Quem quer a pré-anotação com IA | Grupos de pesquisa com vários avaliadores |
+| **Login** | Não precisa: "Usar sem login" | Não precisa (ou entra com a conta) | Conta criada pelo administrador |
+| **Onde ficam as imagens** | Só no seu navegador | Só no seu computador | Na nuvem (Cloudflare R2), com acesso por URL assinada |
+| **IA** | — | DINOv2/DINOv3 + SAM 2.1, YOLOE e SAM 3, **rodando no seu PC** | No desktop |
+| **Como começar** | [segmentastudio.pages.dev](https://segmentastudio.pages.dev) | [Releases](https://github.com/JandreiSS/segmenta-studio/releases) (Windows e Linux) | Peça a conta ao administrador do estudo |
+
+> [!TIP]
+> No uso sem login, os dados ficam no armazenamento do navegador ou do app. Use **Exportar JSON** para guardar uma cópia: limpar os dados do navegador apaga os projetos locais.
+
+## O que ele faz
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**✏️ Anotação**
+- Pontos, retângulos e polígonos, com zoom, grade, desfazer e refazer
+- **Segmentar**: um clique desenha o contorno do objeto, com vértices editáveis
+- **Pré-marcar por exemplo**: marque alguns e o app sugere os parecidos
+- **Pré-anotar com IA** (desktop): DINO + SAM, YOLOE ou SAM 3, sem a imagem sair do PC
+- Sugestões aparecem tracejadas e só contam depois que você aceita
+
+</td>
+<td width="50%" valign="top">
+
+**🗂️ Projetos e classes**
+- Cada projeto define as próprias classes (nome, cor e símbolo, até 20 ativas)
+- No uso local, quem anota cria as classes, inclusive no meio da anotação
+- Classes nunca são apagadas, só desativadas: o trabalho antigo continua legível
+- Importação em lote, com SHA-256 para recusar imagens repetidas
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🕶️ Anotação cega e validação**
+- O gestor sobe as imagens e define quantos avaliadores cada uma recebe
+- O cegamento é garantido pelo banco (RLS), não só pela tela
+- O validador compara as análises (A, B, C…) e registra o resultado ou o consenso
+
+</td>
+<td valign="top">
+
+**🧾 Rastreabilidade**
+- Rascunho automático, mas versão só quando você salva de propósito
+- Histórico com restauração: nada é apagado
+- Log de auditoria encadeado por hash, que ninguém edita
+- Exportação em CSV (contagem por classe) e Labelme (JSON)
+
+</td>
+</tr>
+</table>
+
+### Como funciona um projeto cego
 
 ```mermaid
 flowchart LR
     A(["Gestor sobe<br/>as imagens"]) --> B["Atribui cada imagem<br/>a N avaliadores"]
-    B --> P["Pré-anotação<br/>automática"]
-    P --> C["Cada avaliador<br/>anota às cegas"]
+    B --> C["Cada avaliador<br/>anota às cegas"]
     C --> D["Finaliza<br/>a análise"]
     D --> E["Validador compara<br/>as N análises"]
     E --> F(["Resultado<br/>validado"])
 ```
 
 Cada passo gera um registro no log de auditoria. O gestor define o N de cada lote (o padrão é 3).
-
-| No MVP | Na fase 2 |
-| --- | --- |
-| Login com e-mail e senha (o 2FA por e-mail está desligado a pedido do professor; volta pela opção `require_two_factor`) | Aba Em andamento |
-| Usuários e papéis cadastrados pelo admin; projetos conduzidos por um gestor | Diff entre versões |
-| Upload em lote, com hash SHA-256 de cada original e remoção de metadados | Versionamento das imagens |
-| Anotação por pontos, caixas e polígonos, com zoom, pinça, lupa e desfazer; **Segmentar** (web): um clique desenha o polígono do núcleo, com vértices editáveis; **Pré-marcar por exemplo** (web): acha as regiões parecidas com os exemplos da classe ativa | Ferramentas de desenho de consenso |
-| Classes por projeto (até 20 ativas), editadas pelo admin e pelo gestor, com histórico destacado | Reabertura de análise finalizada |
-| Pré-marcação por cor (imuno-histoquímica) nos projetos com as classes padrão | Modo offline completo |
-| Comparação das N análises: contagem por classe, concordância espacial e consenso | |
-| Cegamento garantido pelo banco (RLS), não só pela tela | |
-| Rascunho automático (no aparelho e no servidor, sem poluir o histórico), versões só no "Salvar", histórico com restauração | |
-| Log de auditoria que ninguém edita ou apaga | |
-| Exportação no formato do Labelme e em CSV | |
 
 ## Stack
 
@@ -86,32 +127,27 @@ O papel de cada biblioteca e o porquê de cada escolha estão em [02 · Arquitet
 | [Expo Go](https://expo.dev/go) | Versão atual da Play Store ou da App Store | Rodar no celular sem gerar build |
 | Android Studio ou Xcode *(opcional)* | — | Emulador Android ou simulador iOS (Xcode só no macOS) |
 
-### Modo demonstração (sem nenhuma conta)
+### Rodar o app na sua máquina
 
 ```bash
-git clone https://github.com/Matheus-Lordron/ki67.git
+git clone https://github.com/JandreiSS/segmenta-studio.git
 ```
 
 ```bash
-cd ki67
+cd segmenta-studio
 ```
 
 ```bash
 npm install
 ```
 
-Crie o arquivo `apps/mobile/.env` só com a linha abaixo. Desde o R-13, a demonstração precisa ser pedida de forma explícita: sem `.env`, o app mostra "App sem configuração" em vez de abrir com dados de exemplo.
-
-```bash
-EXPO_PUBLIC_DEMO=true
-```
-
 ```bash
 npm run dev:web
 ```
 
-Abra <http://localhost:8081>. No **modo demonstração**, os botões abaixo do login preenchem uma conta de cada papel, o login entra direto (sem código) e os dados ficam só na memória (somem ao recarregar a página).
+Abra <http://localhost:8081> e toque em **Usar sem login**: dá para criar projetos e anotar sem configurar nada. Para entrar com conta (projetos cegos), crie o `apps/mobile/.env` a partir do `apps/mobile/.env.example`, com a URL e a chave publicável do Supabase (veja abaixo).
 
+- **Desktop com IA:** `cd apps/desktop && npm install && npm run dev` (precisa do Rust). Detalhes em [10 · Desktop e IA](docs/10-desktop-e-ia.md).
 - **Android:** `npm run dev:android` com o emulador aberto, ou `npm run dev:app` e escaneie o QR code com o Expo Go.
 - **iOS:** `npm run dev:app` e escaneie o QR code com a câmera do iPhone.
 
@@ -129,7 +165,7 @@ O passo a passo completo, com o SQL do banco, o bucket do R2, o e-mail do códig
 
 ### Scripts
 
-Todos rodam na pasta `ki67`.
+Todos rodam na raiz do repositório.
 
 | Comando | O que faz |
 | --- | --- |
@@ -145,8 +181,7 @@ Todos rodam na pasta `ki67`.
 
 | Sintoma | Solução |
 | --- | --- |
-| O app abre em modo demonstração mesmo com o `.env` | Tire a linha `EXPO_PUBLIC_DEMO=true`: ela vale mais que o Supabase. Pare o Expo e rode `npm run dev:web` de novo |
-| O app mostra "App sem configuração" | Falta o `apps/mobile/.env`, ou ele está incompleto. Preencha a URL e a chave do Supabase, ou use `EXPO_PUBLIC_DEMO=true` para a demonstração (R-13) |
+| O app mostra "App sem configuração" | Falta o `apps/mobile/.env`, ou ele está incompleto. Preencha a URL e a chave do Supabase (R-13) |
 | A tela `/diagnostico` diz que o banco não foi preparado | Aplique as migrações de `supabase/migrations/` (seção 1 do [guia](docs/04-guia-de-configuracao.md)) |
 | O código 2FA não chega | Sem domínio verificado, o Resend só envia para o e-mail da própria conta. Só em desenvolvimento: deixe `RESEND_API_KEY` vazia, use `DEV_LOG_2FA_CODE=true` e leia o código em Supabase > Edge Functions > Logs |
 | A imagem não abre ou o upload falha com erro de CORS | Confira a política de CORS do bucket no R2 e se a origem do app está em `APP_ORIGINS` |
@@ -156,12 +191,14 @@ Todos rodam na pasta `ki67`.
 ## Estrutura do repositório
 
 ```text
-ki67/
+segmenta-studio/
 ├── README.md                     ← você está aqui
 ├── LICENSE                       ← MIT
 ├── package.json                  ← scripts da raiz
 ├── .github/                      ← CI (testes, segredos, dependências) e Dependabot
 ├── apps/mobile/                  ← app Expo: web, Android e iOS
+├── apps/desktop/                 ← app de desktop (Tauri 2) com a IA local
+├── services/vlm/                 ← serviço de IA (DINO + SAM, YOLOE, SAM 3) que o desktop baixa
 │   ├── src/app/                  ← telas (rotas do Expo Router)
 │   ├── src/features/             ← anotação, validação, gestor, auditoria e sessão
 │   ├── src/data/ e src/services/ ← acesso ao Supabase e ao R2
@@ -198,9 +235,21 @@ O que mora em cada pasta, e onde mexer para alterar cada coisa, está em [02 · 
 
 ## Equipe
 
-Matheus Lordron · Fernando Camiran · Kiria Nakahati · Guilherme Ishida · Henrique Iha
+O Segmenta Studio nasceu como projeto da disciplina **COM1045**, no curso de **Ciência da Computação da UTFPR, câmpus Medianeira**, em 2026/2. O primeiro estudo a usar a plataforma foi de imuno-histoquímica com Ki-67, por isso o repositório original se chama [`ki67`](https://github.com/Matheus-Lordron/ki67).
 
-Projeto da disciplina COM1045, com o Prof. Jandrei Sartori Spancerski, no curso de Ciência da Computação da UTFPR, câmpus Medianeira, em 2026/2.
+<table align="center">
+<tr>
+<td align="center" width="20%"><b>Matheus Lordron</b><br/><sub>Estudante</sub></td>
+<td align="center" width="20%"><b>Fernando Camiran</b><br/><sub>Estudante</sub></td>
+<td align="center" width="20%"><b>Kiria Nakahati</b><br/><sub>Estudante</sub></td>
+<td align="center" width="20%"><b>Guilherme Ishida</b><br/><sub>Estudante</sub></td>
+<td align="center" width="20%"><b>Henrique Iha</b><br/><sub>Estudante</sub></td>
+</tr>
+</table>
+
+<p align="center"><b>Prof. Jandrei Sartori Spancerski</b><br/><sub>Orientação e coordenação · UTFPR Medianeira</sub></p>
+
+Obrigado a cada um que desenhou, programou, testou e documentou o projeto. 💙
 
 ## Licença
 

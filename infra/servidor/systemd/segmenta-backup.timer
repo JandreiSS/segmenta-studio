@@ -1,0 +1,12 @@
+[Unit]
+Description=Backup diário do Segmenta Studio
+
+[Timer]
+# O instalar.sh troca o horário pelo BACKUP_HORARIO do config.env.
+OnCalendar=*-*-* 03:00:00
+# Se o computador estava desligado no horário, roda assim que ligar.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

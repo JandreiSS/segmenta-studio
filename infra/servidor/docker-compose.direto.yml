@@ -1,0 +1,22 @@
+# Servidor com IP público (VM na nuvem): a portaria atende direto nas portas 80/443, com
+# HTTPS automático para o domínio de URL_PUBLICA. O instalar.sh acrescenta este arquivo ao
+# COMPOSE_FILE quando ACESSO_EXTERNO=direto.
+
+services:
+  portaria:
+    ports: !override
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - portaria-certificados:/data
+
+  # A API e o painel (Studio) só atendem a própria VM. Para abrir o painel do seu PC:
+  #   ssh -L 8000:localhost:8000 ubuntu@<ip da VM>   e acesse http://localhost:8000
+  api-gw:
+    ports: !override
+      - 127.0.0.1:${API_GW_HTTP_PORT:-8000}:8000/tcp
+
+volumes:
+  portaria-certificados:

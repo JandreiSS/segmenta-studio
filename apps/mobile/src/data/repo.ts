@@ -614,18 +614,6 @@ export const exportMyData = () => rpc<Record<string, unknown>>('export_my_data',
 
 export const myDataFileName = (date = new Date()) => `meus-dados-${date.toISOString().slice(0, 10)}.json`;
 
-/** Demonstração: o mesmo formato, montado da memória e só com os dados da própria pessoa. */
-export function demoMyData(input: { user: User; analyses: EvaluatorAnalysis[]; auditLogs: import('@/types').AuditLog[] }) {
-  const { user } = input;
-  return {
-    gerado_em: new Date().toISOString(),
-    sistema: 'Segmenta Studio (demonstração)',
-    perfil: { id: user.id, nome: user.name, email: user.email, papeis: user.roles, instituicao: user.institution ?? null, ativo: user.isActive },
-    analises: input.analyses.filter((a) => a.evaluatorId === user.id),
-    atividades: { feitas_por_mim: input.auditLogs.filter((l) => l.userId === user.id), sobre_mim: [] as unknown[] },
-  };
-}
-
 export interface ProjectPatch {
   name?: string;
   description?: string;

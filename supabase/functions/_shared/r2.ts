@@ -1,5 +1,10 @@
-// URLs pré-assinadas do Cloudflare R2 (API compatível com S3), com aws4fetch.
+// URLs pré-assinadas do Cloudflare R2 ou de outro armazenamento compatível com S3
+// (o RustFS do servidor próprio), com aws4fetch.
 // O bucket é privado: sem uma URL assinada pela função, ninguém lê nem grava.
+//
+// Sem S3_PUBLIC_URL, usa o R2 (https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com).
+// Com S3_PUBLIC_URL (endereço que o navegador alcança) e S3_INTERNAL_URL (o que a função
+// alcança dentro do Docker), usa esse armazenamento. As credenciais seguem em R2_*.
 import { AwsClient } from 'npm:aws4fetch@1.0.20';
 
 function env(name: string): string {
@@ -14,7 +19,7 @@ function r2(): AwsClient {
     accessKeyId: env('R2_ACCESS_KEY_ID'),
     secretAccessKey: env('R2_SECRET_ACCESS_KEY'),
     service: 's3',
-    region: 'auto',
+    region: Deno.env.get('S3_REGION') || 'auto',
   });
   return client;
 }
@@ -24,8 +29,11 @@ function r2(): AwsClient {
  * `headers` entram na assinatura (inclusive Content-Type e Content-Length, que o
  * aws4fetch deixaria de fora): o R2 recusa o pedido que mandar outro valor.
  */
-const objectUrl = (key: string) =>
-  `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com/${env('R2_BUCKET')}/${key.split('/').map(encodeURIComponent).join('/')}`;
+const publicBase = () =>
+  (Deno.env.get('S3_PUBLIC_URL') || `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`).replace(/\/+$/, '');
+const internalBase = () => (Deno.env.get('S3_INTERNAL_URL') || publicBase()).replace(/\/+$/, '');
+const objectUrl = (key: string, base = internalBase()) =>
+  `${base}/${env('R2_BUCKET')}/${key.split('/').map(encodeURIComponent).join('/')}`;
 
 export async function presign(
   method: 'GET' | 'PUT',
@@ -34,8 +42,8 @@ export async function presign(
   query: Record<string, string> = {},
   headers: Record<string, string> = {},
 ): Promise<string> {
-  // Estilo "path": https://<conta>.r2.cloudflarestorage.com/<bucket>/<chave>
-  const url = new URL(objectUrl(key));
+  // Estilo "path": <endereço público>/<bucket>/<chave>
+  const url = new URL(objectUrl(key, publicBase()));
   url.searchParams.set('X-Amz-Expires', String(ttlSeconds));
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
   const signed = await r2().sign(new Request(url, { method, headers }), { aws: { signQuery: true, allHeaders: true } });

@@ -6,10 +6,22 @@
 // (mesmo conteúdo = mesma chave, então um reenvio nunca troca o original).
 // R-12: com `quarantine: true`, a chave fica em quarantine/<projeto>/<lote>/; o arquivo só
 // vai para projects/ depois de conferido pela r2-confirm-upload.
+// Cota: o envio que faria o bucket passar de R2_QUOTA_GB (padrão 9 GB) é recusado (507),
+// para a conta da Cloudflare não sair do plano gratuito (10 GB). Sem como conferir, recusa.
 import { EXT, finalKey, managedBatch, MAX_BYTES, quarantineKey } from '../_shared/batch.ts';
 import { handle, HttpError, json, readJson } from '../_shared/http.ts';
 import { presign, sha256Base64, ttl } from '../_shared/r2.ts';
 import { requireUser, serviceClient } from '../_shared/supabase.ts';
+
+const GB = 1024 ** 3;
+
+/** Limite do bucket em bytes (R2_QUOTA_GB; padrão 9, com folga para os 10 GB grátis). */
+export function quotaBytes(): number {
+  const gb = Number(Deno.env.get('R2_QUOTA_GB') ?? '9');
+  return (Number.isFinite(gb) && gb > 0 ? gb : 9) * GB;
+}
+
+const gbText = (bytes: number) => (bytes / GB).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 export const handler = handle(async (req) => {
   const { user, token } = await requireUser(req);
@@ -32,6 +44,15 @@ export const handler = handle(async (req) => {
   if (existing) {
     const img = (existing as unknown as { images: { code: string; project_id: string } }).images; // relação N:1 chega como objeto
     return json(req, { duplicate: true, existing_code: img.project_id === batch.project_id ? img.code : null });
+  }
+
+  const { data: used, error: usageError } = await serviceClient(req).rpc('storage_used_bytes');
+  if (usageError || !Number.isFinite(Number(used))) {
+    throw new HttpError(503, 'Não foi possível conferir o espaço de armazenamento. Tente de novo em instantes.');
+  }
+  const quota = quotaBytes();
+  if (Number(used) + size > quota) {
+    throw new HttpError(507, `O espaço de imagens está cheio (${gbText(Number(used))} de ${gbText(quota)} GB). Fale com o administrador.`);
   }
 
   const storageKey = body.quarantine === true ? quarantineKey(batch, sha, EXT[mime]) : finalKey(batch, sha, EXT[mime]);

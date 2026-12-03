@@ -1,0 +1,9 @@
+// Publicação do app web no Cloudflare Pages (conta do Segmenta/UTFPR): https://segmentastudio.pages.dev
+// Gere o build com `npm run build:web:oficial` e publique com `npx wrangler pages deploy`.
+// Sem 404.html no dist, o Pages serve o index.html em qualquer rota (app de página única).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "segmentastudio",
+  "compatibility_date": "2026-12-01",
+  "pages_build_output_dir": "dist"
+}

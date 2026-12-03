@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/Button';
 import { Badge, Callout, KeyValue } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/Field';
-import { isDemo } from '@/data/mode';
 import * as repo from '@/data/repo';
 import { SlideView } from '@/features/anotacao/SlideView';
 import { useImageUrl } from '@/features/anotacao/useImageUrl';
@@ -27,6 +26,7 @@ export default function FinalizedReadOnlyView() {
   const [reason, setReason] = useState('');
   const requestReevaluation = useAppStore((s) => s.requestReevaluation);
   const showToast = useAppStore((s) => s.showToast);
+  const localMode = useAppStore((s) => s.localMode);
   // Classes do projeto: as do editor, se esta imagem acabou de ser aberta nele (R-24).
   const projectLabels = useAppStore((s) => labelsOfImage(s, imageId));
   const labels = useEditorStore((s) => (s.imageId === imageId ? s.labels : projectLabels));
@@ -38,16 +38,16 @@ export default function FinalizedReadOnlyView() {
   }, [imageId]);
 
   const analysisId = analysis?.id;
-  const needsHistory = !isDemo && !!analysisId && !analysis?.history.length;
+  const needsHistory = !!analysisId && !analysis?.history.length;
   useEffect(() => {
-    if (!needsHistory || !analysisId) return;
+    if (!needsHistory || !analysisId || localMode) return;
     repo
       .loadHistory(analysisId)
       .then((history) =>
         useAppStore.setState((s) => ({ analyses: s.analyses.map((a) => (a.id === analysisId ? { ...a, history } : a)) })),
       )
       .catch(() => undefined);
-  }, [needsHistory, analysisId]);
+  }, [needsHistory, analysisId, localMode]);
 
   if (!image || !analysis) return <Redirect href="/avaliador" />;
   if (analysis.status !== 'finalizada') return <Redirect href={`/avaliador/anotacao/${image.id}`} />;
@@ -87,7 +87,20 @@ export default function FinalizedReadOnlyView() {
           {analysis.reevaluation.decisionNote ?? 'O gestor manteve a análise finalizada.'}
         </Callout>
       ) : null}
-      {image.status !== 'validada' && analysis.reevaluation?.status !== 'pendente' ? (
+      {/* Uso local: a pessoa reabre a própria análise (vira uma versão "reabertura"). */}
+      {localMode ? (
+        <Button
+          label="Reabrir para editar"
+          variant="outline"
+          icon={RotateCcw}
+          onPress={async () => {
+            const res = await useAppStore.getState().reopenLocalAnalysis(analysis.id);
+            if (!res.ok) showToast(res.error, 'warning');
+            else router.replace(`/avaliador/anotacao/${image.id}`);
+          }}
+        />
+      ) : null}
+      {!localMode && image.status !== 'validada' && analysis.reevaluation?.status !== 'pendente' ? (
         <Button label="Pedir reavaliação" variant="outline" icon={RotateCcw} onPress={() => setAskOpen(true)} />
       ) : null}
 
@@ -111,7 +124,7 @@ export default function FinalizedReadOnlyView() {
 
       <View className="gap-2.5 border-t border-line-soft pt-4">
         <Button label="Histórico de versões" variant="outline" className="w-full" onPress={() => setHistoryOpen(true)} />
-        <Button label="Voltar para minha fila" className="w-full" onPress={() => router.replace('/avaliador')} />
+        <Button label={localMode ? 'Voltar para o projeto' : 'Voltar para minha fila'} className="w-full" onPress={() => router.replace(localMode ? `/local/${image.batchId}` : '/avaliador')} />
       </View>
     </View>
   );

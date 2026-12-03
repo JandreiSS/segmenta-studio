@@ -55,11 +55,12 @@ jobs:
       - name: Testes
         run: npx jest --ci
 
-      # R-13: sem .env, o build só passa com a demonstração pedida de forma explícita.
+      # R-13: sem Supabase configurado o build é recusado; aqui vai um endereço de exemplo.
       - name: Build web
         run: npm run build:web
         env:
-          EXPO_PUBLIC_DEMO: 'true'
+          EXPO_PUBLIC_SUPABASE_URL: https://exemplo.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_exemplo_para_o_build_de_ci
 
   # R-04: as migrações sobem num banco limpo e os testes pgTAP passam.
   # Supabase local no runner (Docker); nada fala com o Supabase real.

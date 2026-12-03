@@ -51,18 +51,22 @@
     "jest": "~30.5.2",
     "jest-expo": "~58.0.12",
     "tailwindcss": "^3.4.19",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "wrangler": "^4.171.0"
   },
   "scripts": {
     "start": "expo start",
     "web": "expo start --web",
-    "build:web": "node scripts/checar-ambiente.mjs && expo export --platform web --output-dir dist",
+    "build:web": "node scripts/checar-ambiente.mjs && expo export --platform web --output-dir dist && node scripts/pos-build-web.mjs",
+    "build:web:oficial": "node scripts/checar-ambiente.mjs --oficial && expo export --platform web --output-dir dist --clear && node scripts/pos-build-web.mjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "doctor": "npx expo-doctor"
+    "doctor": "npx expo-doctor",
+    "deploy": "npm run build:web:oficial && wrangler pages deploy --branch main",
+    "preview": "npx expo export -p web && wrangler dev"
   },
   "private": true,
   "jest": {

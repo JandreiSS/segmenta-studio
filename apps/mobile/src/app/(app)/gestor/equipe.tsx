@@ -9,7 +9,6 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Label, Segmented, TextField } from '@/components/ui/Field';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
-import { isDemo } from '@/data/mode';
 import { type RemovedMemberAnalysis, removedMemberAnalyses, teamOf } from '@/data/repo';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
 import { useAppStore } from '@/state/appStore';
@@ -175,36 +174,11 @@ function MemberList({ title, people, onRemove }: { title: string; people: User[]
 // R-27 (parte 3, RN-13): análises finalizadas de quem saiu da equipe. Contam para o
 // resultado até o gestor decidir o contrário, sempre com justificativa (vai para o log).
 function useRemovedAnalyses(project: Project): RemovedMemberAnalysis[] {
-  const members = useAppStore((s) => s.projectMembers);
-  const analyses = useAppStore((s) => s.analyses);
-  const images = useAppStore((s) => s.images);
-  const batches = useAppStore((s) => s.batches);
-  const users = useAppStore((s) => s.users);
-  const decisions = useAppStore((s) => s.inclusionDecisions);
   const query = useQuery({
     queryKey: ['removidos', project.id],
     queryFn: () => removedMemberAnalyses(project.id),
-    enabled: !isDemo,
   });
-  if (!isDemo) return query.data ?? [];
-  const team = teamOf(members, project.id, 'Avaliador');
-  return analyses
-    .filter((a) => a.status === 'finalizada' && !team.includes(a.evaluatorId))
-    .map((a) => ({ a, img: images.find((i) => i.id === a.imageId) }))
-    .filter(({ img }) => img && batches.some((b) => b.id === img.batchId && b.projectId === project.id))
-    .map(({ a, img }) => ({
-      analysis_id: a.id,
-      image_id: a.imageId,
-      image_code: img?.code ?? '',
-      image_status: img?.status ?? '',
-      blind_code: a.evaluatorCode.slice(-1),
-      evaluator_id: a.evaluatorId,
-      evaluator_name: users.find((u) => u.id === a.evaluatorId)?.name ?? '—',
-      finalized_at: a.finalizedAt ?? '',
-      counts: decisions[a.id]?.include ?? true,
-      last_justification: decisions[a.id]?.justification ?? null,
-      decided_at: decisions[a.id]?.at ?? null,
-    }));
+  return query.data ?? [];
 }
 
 function RemovedAnalyses({ project }: { project: Project }) {

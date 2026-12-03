@@ -29,7 +29,8 @@ export function useIdleLogout() {
 
   useEffect(() => {
     const timer = setInterval(async () => {
-      if (Date.now() - last.current < IDLE_MS || !useAppStore.getState().currentUser) return;
+      // Uso local (sem login) não tem sessão para encerrar.
+      if (Date.now() - last.current < IDLE_MS || !useAppStore.getState().currentUser || useAppStore.getState().localMode) return;
       const editor = useEditorStore.getState();
       if (editor.dirty && !editor.readOnly) await editor.save().catch(() => false);
       useAppStore.getState().addAuditLog('SESSAO_EXPIRADA', 'auth', 'Sessão encerrada por inatividade (30 min).');

@@ -4,8 +4,7 @@ import { Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Callout, Card, KeyValue, PageHeader } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { isDemo } from '@/data/mode';
-import { demoMyData, exportMyData, myDataFileName } from '@/data/repo';
+import { exportMyData, myDataFileName } from '@/data/repo';
 import { saveTextFile } from '@/services/download';
 import { useAppStore } from '@/state/appStore';
 import { useSubmitOnce } from '@/utils/submitGuard';
@@ -19,8 +18,7 @@ export default function MyDataScreen() {
   const { submit, pending } = useSubmitOnce(async () => {
     if (!user) return;
     try {
-      const { analyses, auditLogs } = useAppStore.getState();
-      const data = isDemo ? demoMyData({ user, analyses, auditLogs }) : await exportMyData();
+      const data = await exportMyData();
       await saveTextFile(myDataFileName(), JSON.stringify(data, null, 2), 'application/json');
       showToast('Arquivo com os seus dados baixado. A exportação ficou registrada no log.');
     } catch (e) {

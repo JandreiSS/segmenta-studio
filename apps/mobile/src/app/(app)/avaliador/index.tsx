@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { Layers, Search } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -38,6 +38,11 @@ export default function EvaluatorHome() {
       (!term || [img.code, img.organ, img.batchName].some((t) => t.toLowerCase().includes(term))),
   );
   const batches = Array.from(new Map(mine.map((i) => [i.batchId, i.batchName])).entries());
+
+  // Uso local: a "fila" é a lista do projeto local (volta ao projeto da última imagem aberta).
+  const localMode = useAppStore((s) => s.localMode);
+  const lastImage = useAppStore((s) => s.images.find((i) => i.id === s.lastAnnotationImageId));
+  if (localMode) return <Redirect href={lastImage ? `/local/${lastImage.batchId}` : '/local'} />;
 
   const open = (imageId: string, finalized: boolean) => {
     useAppStore.getState().setLastAnnotationImage(imageId);

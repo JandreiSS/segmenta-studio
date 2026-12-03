@@ -6,7 +6,6 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { AuthCard, AuthShell, BackLink } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Card';
-import { isDemo } from '@/data/mode';
 import { roleHome, useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
 
@@ -115,12 +114,6 @@ export default function TwoFactorScreen() {
             />
           ))}
         </View>
-
-        {isDemo ? (
-          <Text className="text-center font-sans text-[12px] text-ink-subtle">
-            Modo demonstração: qualquer código de 6 dígitos é aceito.
-          </Text>
-        ) : null}
 
         <Button label="Confirmar código" size="lg" className="w-full" onPress={submit} loading={loading} />
 

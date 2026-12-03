@@ -1,24 +1,14 @@
 import { router } from 'expo-router';
-import { Eye, EyeOff, ShieldAlert } from 'lucide-react-native';
+import { Eye, EyeOff, HardDrive, ShieldAlert } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 
 import { AuthCard, AuthShell } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
-import { isDemo } from '@/data/mode';
 import { roleHome, useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
-
-// Contas do modo demonstração (Fase 3). Somem quando o Supabase for ligado (Fase 4).
-const DEMO_ACCOUNTS = [
-  { email: 'dr.valadares@oncocentro.org.br', label: 'Avaliador' },
-  { email: 'dra.lucia@oncocentro.org.br', label: 'Validadora' },
-  { email: 'dr.marcos@oncocentro.org.br', label: 'Validador + Avaliador' },
-  { email: 'mariana.gestora@oncocentro.org.br', label: 'Gestora' },
-  { email: 'admin@oncocentro.org.br', label: 'Admin' },
-];
 
 export default function LoginScreen() {
   const login = useAppStore((s) => s.login);
@@ -28,6 +18,15 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const [startingLocal, setStartingLocal] = useState(false);
+
+  // Uso sem login (web e desktop): as imagens e as anotações ficam só neste computador.
+  const useLocally = async () => {
+    setStartingLocal(true);
+    await useAppStore.getState().enterLocalMode();
+    setStartingLocal(false);
+    router.replace('/local');
+  };
 
   const submit = async () => {
     setError(null);
@@ -96,28 +95,24 @@ export default function LoginScreen() {
           <Button label="Continuar" size="lg" className="w-full" onPress={submit} loading={loading} />
         </View>
 
-        {isDemo ? (
-          <View className="mt-2 gap-2 border-t border-line-soft pt-4">
-            <Text className="text-center font-sans-semibold text-[12px] text-ink-subtle">
-              Modo demonstração · preenchimento rápido
+        {Platform.OS === 'web' ? (
+          <View className="mt-2 gap-2.5 border-t border-line-soft pt-5">
+            <Button
+              label="Usar sem login"
+              icon={HardDrive}
+              variant="outline"
+              size="lg"
+              className="w-full"
+              onPress={useLocally}
+              loading={startingLocal}
+            />
+            <Text className="text-center font-sans text-[12px] leading-[17px] text-ink-muted">
+              Para anotar as suas próprias imagens. Elas e as anotações ficam só neste computador; nada é enviado à internet.
+              Projetos de anotação cega usam a conta.
             </Text>
-            <View className="flex-row flex-wrap justify-center gap-1.5">
-              {DEMO_ACCOUNTS.map((a) => (
-                <Pressable
-                  key={a.email}
-                  onPress={() => {
-                    setEmail(a.email);
-                    setPassword('demonstracao');
-                    setError(null);
-                  }}
-                  className="min-h-8 justify-center rounded-[8px] bg-surface-alt px-2.5 py-1 web:hover:bg-primary-muted/50"
-                >
-                  <Text className="font-sans-semibold text-[12px] text-primary">{a.label}</Text>
-                </Pressable>
-              ))}
-            </View>
           </View>
         ) : null}
+
       </AuthCard>
     </AuthShell>
   );

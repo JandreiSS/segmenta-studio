@@ -7,8 +7,3 @@ export function passwordProblem(password: string): string | null {
   return null;
 }
 
-/** Só para o modo demonstração: a senha real é sempre gerada no servidor. */
-export function demoTempPassword(): string {
-  const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from({ length: 12 }, (_, i) => (i === 3 ? '7' : chars[Math.floor(Math.random() * chars.length)])).join('');
-}

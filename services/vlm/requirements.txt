@@ -1,0 +1,7 @@
+# Serviço local de pré-anotação (YOLOE / SAM 3). Para CPU, instale antes o torch da
+# página da PyTorch (index https://download.pytorch.org/whl/cpu), que é bem menor.
+ultralytics>=8.4.0
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+httpx>=0.27

@@ -8,8 +8,6 @@ export const env = {
   supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
   /** Tamanho máximo de upload em MB (RF-08). O banco também confere. */
   uploadMaxMb: Number(process.env.EXPO_PUBLIC_UPLOAD_MAX_MB ?? 50),
-  /** R-13: só "true" liga o modo demonstração (dados de exemplo em memória). */
-  demo: process.env.EXPO_PUBLIC_DEMO,
 };
 
 export const isSupabaseConfigured = /^https?:\/\/.+/.test(env.supabaseUrl) && env.supabaseKey.length > 20;

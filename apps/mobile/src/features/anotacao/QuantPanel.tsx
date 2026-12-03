@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react-native';
+import { BrainCircuit, Sparkles } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
 import { TextField } from '@/components/ui/Field';
@@ -43,6 +43,8 @@ interface QuantPanelProps {
   /** Quantos exemplos da classe ativa já existem (sem nenhum, o botão fica desabilitado). */
   exampleCount?: number;
   preAnnotating?: boolean;
+  /** Pré-anotar com IA (DINO + SAM, YOLOE, SAM 3): só no app de desktop, que roda o modelo no PC. */
+  onAiAnnotate?: () => void;
   /** Sugestões pendentes e o atalho de aceitar todas. */
   suggestionCount?: number;
   onAcceptAll?: () => void;
@@ -51,6 +53,8 @@ interface QuantPanelProps {
   activeVersion: number;
   onHistory: () => void;
   readOnly?: boolean;
+  /** Uso local: a própria pessoa cria e edita as classes do projeto. */
+  onEditClasses?: () => void;
 }
 
 /** Painel lateral de anotação (Aside do Figma, node 14:742): uma linha por classe do projeto (R-24). */
@@ -62,6 +66,7 @@ export function QuantPanel({
   onPreAnnotate,
   exampleCount = 0,
   preAnnotating,
+  onAiAnnotate,
   suggestionCount = 0,
   onAcceptAll,
   observation,
@@ -69,6 +74,7 @@ export function QuantPanel({
   activeVersion,
   onHistory,
   readOnly,
+  onEditClasses,
 }: QuantPanelProps) {
   const total = totalOf(counts);
   const activeName = labels.find((l) => l.key === activeLabel)?.name ?? 'classe';
@@ -80,6 +86,11 @@ export function QuantPanel({
       <View className="gap-2" accessibilityLiveRegion="polite">
         <View className="flex-row items-baseline justify-between">
           <Text className="font-sans-semibold text-[13px] text-ink">Classes</Text>
+          {onEditClasses ? (
+            <Pressable onPress={onEditClasses} accessibilityRole="button" hitSlop={8}>
+              <Text className="font-sans-semibold text-[13px] text-primary">+ Nova / editar</Text>
+            </Pressable>
+          ) : null}
           <Text className="font-sans text-[13px] text-ink-muted">{total} marcações</Text>
         </View>
         <View className="gap-2">
@@ -139,6 +150,21 @@ export function QuantPanel({
               ? `Procura regiões parecidas com ${exampleCount === 1 ? 'o exemplo marcado' : `os ${exampleCount} exemplos marcados`}.`
               : 'Marque um ou mais exemplos desta classe primeiro.'}
           </Text>
+        </View>
+      ) : null}
+      {!readOnly && onAiAnnotate ? (
+        <View className="gap-1.5">
+          <Pressable
+            onPress={onAiAnnotate}
+            accessibilityRole="button"
+            className="min-h-[42px] flex-row items-center justify-center gap-2 rounded-[10px] bg-surface-alt px-3.5 web:hover:bg-primary-muted/50"
+          >
+            <BrainCircuit size={16} color={colors.primary} />
+            <Text numberOfLines={1} className="shrink font-sans-semibold text-[13px] text-primary">
+              Pré-anotar com IA
+            </Text>
+          </Pressable>
+          <Text className="font-sans text-[12px] leading-[17px] text-ink-muted">DINO, YOLOE ou SAM, rodando neste computador.</Text>
         </View>
       ) : null}
       {!readOnly && suggestionCount && onAcceptAll ? (

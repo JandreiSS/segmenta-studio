@@ -1,7 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 
-import { isDemo } from '@/data/mode';
 import { useAppStore } from '@/state/appStore';
 
 /**
@@ -11,7 +10,7 @@ import { useAppStore } from '@/state/appStore';
 export function useRefreshOnFocus() {
   useFocusEffect(
     useCallback(() => {
-      if (!isDemo) void useAppStore.getState().refresh();
+      void useAppStore.getState().refresh();
     }, []),
   );
 }

@@ -22,7 +22,6 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, Text, useWindowDime
 
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { isDemo } from '@/data/mode';
 import { AnnotationCanvas, type CanvasHandle } from '@/features/anotacao/AnnotationCanvas';
 import { canSegment, loadPixels } from '@/features/anotacao/imagePixels';
 import { polygonCenter, simplifyPolygon } from '@/features/anotacao/polygonEdit';
@@ -30,6 +29,9 @@ import { findSimilar } from '@/features/anotacao/byExample';
 import { segmentAt, TOLERANCE_LEVELS } from '@/features/anotacao/segmentation';
 import { LabelSwatch, QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
+import { ClassesManager } from '@/features/classes/ClassesManager';
+import { canUseVlm } from '@/features/anotacao/vlm';
+import { VlmDialog } from '@/features/anotacao/VlmDialog';
 import { useAppStore } from '@/state/appStore';
 import { type Tool, useEditorStore } from '@/state/editorStore';
 import { colors } from '@/theme/colors';
@@ -102,7 +104,8 @@ export default function AnnotationScreen() {
   const { width } = useWindowDimensions();
   const image = useAppStore((s) => s.images.find((i) => i.id === imageId));
   const user = useAppStore((s) => s.currentUser);
-  const isOnline = useAppStore((s) => s.isOnline);
+  // Uso local não depende de rede: nunca mostra "sem conexão".
+  const isOnline = useAppStore((s) => s.isOnline || s.localMode);
   const showToast = useAppStore((s) => s.showToast);
   const analysis = useAppStore((s) => s.analyses.find((a) => a.imageId === imageId && a.evaluatorId === s.currentUser?.id));
 
@@ -112,6 +115,7 @@ export default function AnnotationScreen() {
   const [tolerance, setTolerance] = useState<Tolerance>('media');
   const [segmenting, setSegmenting] = useState(false);
   const [preAnnotating, setPreAnnotating] = useState(false);
+  const [vlmOpen, setVlmOpen] = useState(false);
   const tools = canSegment() ? [...TOOLS, SEGMENT_TOOL] : TOOLS;
   const [dark, setDark] = useState(true);
   const [grid, setGrid] = useState(true);
@@ -119,6 +123,13 @@ export default function AnnotationScreen() {
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const localMode = useAppStore((s) => s.localMode);
+  const [classesOpen, setClassesOpen] = useState(false);
+  const closeClasses = () => {
+    setClassesOpen(false);
+    const list = image ? useAppStore.getState().labelsByProject[image.batchId] : undefined;
+    if (list?.length) editor.setLabels(list);
+  };
   const [historyOpenLocal, setHistoryOpen] = useState(false);
   const historyOpen = historyOpenLocal || historico === '1';
 
@@ -127,7 +138,7 @@ export default function AnnotationScreen() {
   useEffect(() => {
     if (!allowed || !imageId) return;
     useAppStore.getState().setLastAnnotationImage(imageId);
-    if (!isDemo || useEditorStore.getState().imageId !== imageId) void useEditorStore.getState().load(imageId);
+    void useEditorStore.getState().load(imageId);
   }, [allowed, imageId]);
 
   useEffect(() => {
@@ -286,7 +297,7 @@ export default function AnnotationScreen() {
     const ok = await editor.finalize();
     setFinalizeOpen(false);
     if (ok) {
-      showToast('Análise finalizada: Enviada para a comparação cega.');
+      showToast(localMode ? 'Análise finalizada.' : 'Análise finalizada: Enviada para a comparação cega.');
       router.replace(`/avaliador/finalizada/${image.id}`);
     }
   };
@@ -300,6 +311,7 @@ export default function AnnotationScreen() {
       onPreAnnotate={canSegment() ? preAnnotate : undefined}
       exampleCount={examples.length}
       preAnnotating={preAnnotating}
+      onAiAnnotate={canUseVlm() ? () => setVlmOpen(true) : undefined}
       suggestionCount={suggestionCount}
       onAcceptAll={() => {
         const n = editor.acceptAllSuggestions();
@@ -309,6 +321,7 @@ export default function AnnotationScreen() {
       onObservation={editor.setObservation}
       activeVersion={editor.activeVersion}
       onHistory={() => setHistoryOpen(true)}
+      onEditClasses={localMode && !editor.readOnly ? () => setClassesOpen(true) : undefined}
     />
   );
 
@@ -526,6 +539,12 @@ export default function AnnotationScreen() {
         {panel}
       </Dialog>
 
+      {localMode ? (
+        <Dialog visible={classesOpen} onClose={closeClasses} title="Classes do projeto" maxWidth={760}>
+          <ClassesManager projectId={image.batchId} />
+        </Dialog>
+      ) : null}
+
       {/* Dialog Finalizar análise? (node 14:4646 no Figma) */}
       <Dialog
         visible={finalizeOpen}
@@ -536,12 +555,14 @@ export default function AnnotationScreen() {
         footer={
           <>
             <Button label="Voltar e editar" variant="neutral" onPress={() => setFinalizeOpen(false)} />
-            <Button label="Finalizar e enviar" loading={editor.saveStatus === 'saving'} onPress={finalize} />
+            <Button label={localMode ? 'Finalizar' : 'Finalizar e enviar'} loading={editor.saveStatus === 'saving'} onPress={finalize} />
           </>
         }
       >
         <Text className="font-sans text-[14px] leading-[21px] text-ink-muted">
-          Suas marcações serão congeladas e entram na comparação cega. Depois disso, não é possível editar.
+          {localMode
+            ? 'Suas marcações ficam congeladas como versão final. Se precisar, dá para reabrir depois (tudo fica no histórico).'
+            : 'Suas marcações serão congeladas e entram na comparação cega. Depois disso, não é possível editar.'}
         </Text>
         <View className="flex-row flex-wrap gap-6 rounded-[12px] border border-line bg-surface-subtle p-4">
           {classRows(editor.labels, counts).map(({ label, count }) => (
@@ -575,6 +596,15 @@ export default function AnnotationScreen() {
         </Text>
       </Dialog>
 
+      <VlmDialog
+        visible={vlmOpen}
+        onClose={() => setVlmOpen(false)}
+        imageUri={editor.imageUrl ?? image.imageUrl}
+        labels={activeLabels}
+        marks={editor.marks}
+        onSuggestions={(marks) => useEditorStore.getState().addSuggestions(marks)}
+        onDone={showToast}
+      />
       <VersionHistoryDialog
         labels={editor.labels}
         image={{ uri: editor.imageUrl ?? image.imageUrl, width: image.width, height: image.height }}
