@@ -1,8 +1,8 @@
-import { Copy, KeyRound } from 'lucide-react-native';
+import { Copy, KeyRound, Pencil, RotateCcw, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
-import { Button } from '@/components/ui/Button';
+import { Button, IconButton } from '@/components/ui/Button';
 import { Badge, Callout, PageHeader, StatusDot } from '@/components/ui/Card';
 import { Cell, DataTable } from '@/components/ui/DataTable';
 import { Dialog } from '@/components/ui/Dialog';
@@ -11,6 +11,7 @@ import { Grid } from '@/components/ui/Grid';
 import { Screen } from '@/components/ui/Screen';
 import { useRefreshOnFocus } from '@/features/sessao/useRefreshOnFocus';
 import { ROLE_ORDER, useAppStore } from '@/state/appStore';
+import { colors } from '@/theme/colors';
 import type { User, UserRole } from '@/types';
 import { useSubmitOnce } from '@/utils/submitGuard';
 
@@ -141,40 +142,29 @@ export default function UsersScreen() {
           {
             key: 'a',
             title: 'Ações',
-            width: 330,
+            width: 150,
             align: 'right',
             render: (u) => (
-              <View className="flex-row flex-wrap items-center justify-end gap-2">
-                {u.id !== me?.id ? (
-                  <Pressable
-                    onPress={() => toggleActive(u)}
-                    accessibilityRole="button"
-                    className="h-9 items-center justify-center rounded-[8px] px-3.5 web:hover:bg-danger-soft"
-                  >
-                    <Text className={`font-sans-semibold text-[13px] ${u.isActive ? 'text-danger' : 'text-primary'}`}>
-                      {u.isActive ? 'Desativar' : 'Reativar'}
-                    </Text>
-                  </Pressable>
-                ) : null}
-                {u.id !== me?.id && u.isActive ? (
-                  <Pressable
-                    onPress={() => setResetting(u)}
-                    accessibilityRole="button"
-                    className="h-9 items-center justify-center rounded-[8px] px-3.5 web:hover:bg-surface-alt"
-                  >
-                    <Text className="font-sans-semibold text-[13px] text-primary">Nova senha</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable
+              <View className="flex-row items-center justify-end gap-1">
+                <IconButton
+                  icon={Pencil}
+                  label={`Editar papéis de ${u.name}`}
+                  color={colors.primary}
                   onPress={() => {
                     setEditing(u);
                     setEditRoles(u.roles);
                   }}
-                  accessibilityRole="button"
-                  className="h-9 items-center justify-center rounded-[8px] border border-primary bg-white px-3.5 web:hover:bg-surface-alt"
-                >
-                  <Text className="font-sans-semibold text-[13px] text-primary">Editar papéis</Text>
-                </Pressable>
+                />
+                {u.id !== me?.id && u.isActive ? (
+                  <IconButton icon={KeyRound} label={`Gerar nova senha para ${u.name}`} color={colors.primary} onPress={() => setResetting(u)} />
+                ) : null}
+                {u.id !== me?.id ? (
+                  u.isActive ? (
+                    <IconButton icon={Trash2} label={`Desativar ${u.name}`} color={colors.danger} onPress={() => toggleActive(u)} />
+                  ) : (
+                    <IconButton icon={RotateCcw} label={`Reativar ${u.name}`} color={colors.primary} onPress={() => toggleActive(u)} />
+                  )
+                ) : null}
               </View>
             ),
           },
