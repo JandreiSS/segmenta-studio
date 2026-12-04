@@ -150,12 +150,6 @@ isOneToOne: false
       referencedRelation: "v_my_analyses"
       referencedColumns: ["batch_id"]
     },{
-      foreignKeyName: "audit_logs_image_id_fkey"
-      columns: ["image_id"]
-isOneToOne: false
-      referencedRelation: "images"
-      referencedColumns: ["id"]
-    },{
       foreignKeyName: "audit_logs_project_id_fkey"
       columns: ["project_id"]
 isOneToOne: false
