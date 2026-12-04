@@ -63,7 +63,7 @@ O núcleo do sistema é a **anotação cega e versionada**: cada par (imagem, av
 | RF-01 | Login com e-mail e senha; nenhuma imagem acessível só por link | MVP | Credenciais válidas abrem a sessão (o passo do código do RF-02 está desligado); inválidas mostram uma mensagem genérica, sem dizer qual campo errou. Abrir a URL de uma imagem ou de uma rota interna sem sessão devolve 401 e o app redireciona para o login. |
 | RF-02 | Segundo fator por código enviado ao e-mail. **Desligado em 30/11/2026, a pedido do professor**: a opção `require_two_factor` fica `false` e o login vale logo após a senha. O mecanismo continua no sistema e volta trocando a opção | MVP | Com a opção desligada: senha correta abre a sessão, sem código, e o RLS de cada papel vale igual. Com a opção ligada: depois da senha chega ao e-mail cadastrado um código de 6 dígitos válido por 10 min; código certo cria a sessão; código errado, expirado ou na 5ª tentativa é recusado e exige novo envio. |
 | RF-03 | Recuperação de senha por e-mail | MVP | "Esqueci a senha" envia um link de uso único válido por 30 min. A resposta na tela é a mesma para e-mail cadastrado ou não. Ao redefinir, todas as sessões abertas do usuário são encerradas. |
-| RF-04 | Sem autocadastro: só o admin cria contas | MVP | Não existe tela nem rota pública de cadastro; `POST /usuarios` feito por quem não é admin retorna 403. (01/12) O admin escolhe o primeiro acesso: **senha provisória** gerada pelo sistema e mostrada uma única vez (a pessoa cria a própria senha no primeiro login e, até lá, nada é liberado) ou **convite por e-mail**. O admin pode gerar uma nova senha provisória. |
+| RF-04 | Contas: criadas pelo admin ou pelo cadastro aberto | MVP | (04/12) A tela **Criar conta** (web e desktop) cria uma conta com os papéis gestor, avaliador e validador, para projetos com as imagens no Google Drive ([11](11-projetos-com-drive.md)); essa conta não vê a lista de usuários e não vira admin. `POST /usuarios` feito por quem não é admin retorna 403. (01/12) O admin escolhe o primeiro acesso: **senha provisória** gerada pelo sistema e mostrada uma única vez (a pessoa cria a própria senha no primeiro login e, até lá, nada é liberado) ou **convite por e-mail**. O admin pode gerar uma nova senha provisória. |
 | RF-05 | Sessão expira por inatividade | MVP | Após 30 min sem requisições a sessão é invalidada no servidor e o app volta ao login, preservando o rascunho local da análise que estava aberta. |
 
 ### 5.2 Usuários, projetos e imagens
@@ -226,7 +226,7 @@ Que dado pessoal o app guarda, onde guarda e por quanto tempo. O inventário com
 
 | ID | Regra | Garantida por |
 | --- | --- | --- |
-| RN-01 | Só o admin cadastra usuários, cria projetos e designa gestores; só o gestor do projeto sobe e distribui imagens. | RF-04, RF-08, RF-09 |
+| RN-01 | O admin cadastra usuários, cria projetos e designa gestores; quem se cadastra sozinho cria os próprios projetos do Google Drive e é o gestor deles; só o gestor do projeto sobe e distribui imagens. | RF-04, RF-08, RF-09 |
 | RN-02 | Uma anotação pertence a exatamente um usuário, e ninguém mais pode editá-la. | RF-26, RF-28 |
 | RN-03 | O avaliador só vê as imagens que recebeu e as próprias anotações. | RF-22, RF-27 |
 | RN-04 | Uma análise finalizada só é reaberta pelo gestor do projeto, o que gera nova versão e registro no log. *(A confirmar.)* | RF-42 |

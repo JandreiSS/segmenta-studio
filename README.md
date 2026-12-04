@@ -34,10 +34,10 @@ Em qualquer dos casos, cada "Salvar" vira uma **versão** que não se apaga, e o
 | | 🌐 No navegador | 💻 App de desktop | 👥 Projeto cego (com conta) |
 | --- | --- | --- | --- |
 | **Para quem** | Quem quer anotar já, sem instalar nada | Quem quer a pré-anotação com IA | Grupos de pesquisa com vários avaliadores |
-| **Login** | Não precisa: "Usar sem login" | Não precisa (ou entra com a conta) | Conta criada pelo administrador |
-| **Onde ficam as imagens** | Só no seu navegador | Só no seu computador | Na nuvem (Cloudflare R2), com acesso por URL assinada |
+| **Login** | Não precisa: "Usar sem login" | Não precisa (ou entra com a conta) | **Criar conta** na tela de entrada, ou conta criada pelo administrador |
+| **Onde ficam as imagens** | Só no seu navegador | Só no seu computador | Numa pasta do **seu Google Drive** ([como](docs/11-projetos-com-drive.md)) ou, nos estudos do administrador, no Cloudflare R2 |
 | **IA** | — | DINOv2/DINOv3 + SAM 2.1, YOLOE e SAM 3, **rodando no seu PC** | No desktop |
-| **Como começar** | [segmentastudio.pages.dev](https://segmentastudio.pages.dev) | [Releases](https://github.com/JandreiSS/segmenta-studio/releases) (Windows e Linux) | Peça a conta ao administrador do estudo |
+| **Como começar** | [segmentastudio.pages.dev](https://segmentastudio.pages.dev) | [Releases](https://github.com/JandreiSS/segmenta-studio/releases) (Windows e Linux) | **Criar conta**, criar o projeto e convidar a equipe pelo e-mail |
 
 > [!TIP]
 > No uso sem login, os dados ficam no armazenamento do navegador ou do app. Use **Exportar JSON** para guardar uma cópia: limpar os dados do navegador apaga os projetos locais.
@@ -229,6 +229,7 @@ O que mora em cada pasta, e onde mexer para alterar cada coisa, está em [02 · 
 | [05 · Plano de refatoração](docs/05-plano-de-refatoracao.md) | O que muda depois do MVP e em que ordem: diagnóstico de segurança e LGPD, testes primeiro, separação entre frontend e backend, e o teste de cada tarefa |
 | [06 · Plano de execução](docs/06-plano-de-execucao.md) | Em que ordem a refatoração acontece: regras de negócio consolidadas, frentes de trabalho, ondas até o Laboratório, linha de corte e o que depende de autorização |
 | [07 · Privacidade e LGPD](docs/07-privacidade-lgpd.md) | Que dado pessoal o sistema guarda, onde e para quê; base legal, operadores, riscos (RIPD) e as perguntas sobre prazos de retenção que dependem do professor |
+| [11 · Projetos com Drive](docs/11-projetos-com-drive.md) | Cadastro aberto, projetos com as imagens no Google Drive de quem cria, convite pelo e-mail e ZIP por avaliador |
 | [09 · Passagem](docs/09-passagem.md) | O que está pronto, o que falta implantar e como continuar a refatoração |
 
 **Para contribuir:** trabalhe na sua branch pessoal, atualizada com a `main`, escreva commits no padrão Conventional Commits e abra um pull request para a `main` com a documentação atualizada. As regras completas estão em [03 · Planejamento](docs/03-planejamento.md#4-estratégia-de-branches).

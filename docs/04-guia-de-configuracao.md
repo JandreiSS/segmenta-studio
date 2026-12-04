@@ -10,7 +10,7 @@ Passo a passo para ligar o app ao Supabase e ao R2. Sem o `.env` preenchido, o a
    - **SQL Editor:** abra **SQL Editor > New query**, cole cada arquivo de `supabase/migrations/` em ordem de nome, uma vez cada, e clique em **Run**.
    - **Já tem o banco criado pelo antigo `schema.sql` (com os patches)?** Ele é igual à migração base. Antes do primeiro `db push`, marque a base como aplicada, sem rodá-la: `npx supabase migration repair --status applied 20261026120000`. Depois disso, o `db push` só aplica as migrações novas.
    - **Para testar localmente (Docker):** `npx supabase db start` e `npx supabase db reset --local` criam o banco do zero com as migrações; `npx supabase test db` roda os testes pgTAP.
-3. Em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up** (não há autocadastro, RF-04).
+3. Em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**. O cadastro aberto passa pela Edge Function `auth-signup` (service_role), que não depende dessa opção ([11](11-projetos-com-drive.md)).
 4. Em **Authentication > URL Configuration**, preencha:
    - **Site URL:** `http://localhost:8081`
    - **Redirect URLs:** `http://localhost:8081/redefinir-senha`
@@ -57,7 +57,7 @@ npx supabase secrets set --env-file supabase/functions/.env
 npx supabase functions deploy
 ```
 
-As funções implantadas são `auth-login`, `auth-resend-2fa`, `auth-change-password`, `admin-create-user`, `admin-reset-password`, `r2-upload-url`, `r2-confirm-upload` e `r2-download-url`. Aplique as migrações (`db push`) **antes** de implantar as funções: elas chamam RPCs criadas pelas migrações novas. Desde o R-12, o app atualizado envia pela `r2-confirm-upload` e o banco fecha o `register_image` para o app: entre o `db push` e o `functions deploy` o envio de imagens fica parado, então faça os dois em seguida e não envie imagens no meio. Depois, use o app da `main` atualizada (uma versão antiga do app recebe erro de permissão ao registrar imagens).
+As funções implantadas são `auth-login`, `auth-resend-2fa`, `auth-change-password`, `admin-create-user`, `admin-reset-password`, `r2-upload-url`, `r2-confirm-upload`, `r2-download-url`, `auth-signup` e `drive-sync`. Os projetos com as imagens no Google Drive precisam do segredo `GOOGLE_API_KEY` (veja [11 · Projetos com Drive](11-projetos-com-drive.md#configuração-uma-vez)). Aplique as migrações (`db push`) **antes** de implantar as funções: elas chamam RPCs criadas pelas migrações novas. Desde o R-12, o app atualizado envia pela `r2-confirm-upload` e o banco fecha o `register_image` para o app: entre o `db push` e o `functions deploy` o envio de imagens fica parado, então faça os dois em seguida e não envie imagens no meio. Depois, use o app da `main` atualizada (uma versão antiga do app recebe erro de permissão ao registrar imagens).
 
 ## 5. App
 
