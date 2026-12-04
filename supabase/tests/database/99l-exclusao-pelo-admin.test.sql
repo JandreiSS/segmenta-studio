@@ -3,13 +3,13 @@
 -- (Edge Function admin-delete) chama, sempre em nome de um admin ativo.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(18);
 select tests.criar_cenario();
 
--- Cenário: E1 (04) salva uma versão na análise e1 (imagem c1) e deixa um rascunho.
+-- Cenário: a imagem c1 tem duas análises finalizadas (e1 e e2, uma versão cada); E1 (04)
+-- deixa um rascunho na análise pendente e5 (imagem c3).
 select tests.como(tests.uid('04'));
-select public.save_analysis_version(tests.uid('e1'), 0, '[]', '', 'teste');
-select public.save_analysis_draft(tests.uid('e1'), 1, '[]', 'rascunho', 'teste');
+select public.save_analysis_draft(tests.uid('e5'), 0, '[]', 'rascunho', 'teste');
 
 -- O app não chama as funções de exclusão.
 select tests.como(tests.uid('01'));
@@ -28,14 +28,16 @@ select is(public.admin_purge_image(tests.uid('02'), tests.uid('c1')) ->> 'error'
   'só um admin ativo exclui imagens');
 
 select is(public.admin_purge_image(tests.uid('01'), tests.uid('c1'), 'teste') - 'keys',
-  '{"ok": true, "code": "LT01-0001", "analyses": 2, "versions": 1}'::jsonb,
+  '{"ok": true, "code": "LT01-0001", "analyses": 2, "versions": 2}'::jsonb,
   'o admin exclui a imagem e a função conta o que saiu');
 select is((select count(*)::int from public.images where id = tests.uid('c1')), 0, 'a imagem saiu');
 select is((select count(*)::int from public.analyses where image_id = tests.uid('c1')), 0, 'as análises dela saíram');
 select is((select count(*)::int from public.analysis_versions where analysis_id = tests.uid('e1')), 0, 'as versões saíram');
-select is((select count(*)::int from private.analysis_drafts where analysis_id = tests.uid('e1')), 0, 'o rascunho saiu');
+select is(public.admin_purge_image(tests.uid('01'), tests.uid('c3')) ->> 'ok', 'true', 'o admin exclui uma imagem com rascunho');
+select is((select count(*)::int from private.analysis_drafts where analysis_id = tests.uid('e5')), 0,
+  'o rascunho das análises dela sai junto');
 select is((select count(*)::int from public.image_versions where image_id = tests.uid('c1')), 0, 'o registro do arquivo saiu');
-select is((select details ->> 'codigo' from public.audit_logs where action = 'IMAGEM_EXCLUIDA'), 'LT01-0001',
+select is((select details ->> 'codigo' from public.audit_logs where action = 'IMAGEM_EXCLUIDA' order by id limit 1), 'LT01-0001',
   'a exclusão entra no log com o código da imagem');
 select is((select count(*)::int from public.images where id = tests.uid('c2')), 1, 'as outras imagens ficam');
 
