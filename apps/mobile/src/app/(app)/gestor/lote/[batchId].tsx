@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { Archive, Expand, PencilLine } from 'lucide-react-native';
+import { Archive, Expand, PencilLine, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -31,6 +31,8 @@ export default function BatchImagesScreen() {
   const { batches, images } = useManagerScope();
   const updateImageMetadata = useAppStore((s) => s.updateImageMetadata);
   const withdrawImage = useAppStore((s) => s.withdrawImage);
+  const adminDeleteImage = useAppStore((s) => s.adminDeleteImage);
+  const isAdmin = useAppStore((s) => !!s.currentUser?.roles.includes('Admin'));
   const showToast = useAppStore((s) => s.showToast);
 
   const [filter, setFilter] = useState<'ativas' | 'retiradas'>('ativas');
@@ -40,6 +42,7 @@ export default function BatchImagesScreen() {
   const [magnification, setMagnification] = useState('');
   const [withdrawing, setWithdrawing] = useState<ImageItem | null>(null);
   const [reason, setReason] = useState('');
+  const [deleting, setDeleting] = useState<ImageItem | null>(null);
 
   const batch = batches.find((b) => b.id === batchId);
   const all = images.filter((i) => i.batchId === batchId);
@@ -53,6 +56,19 @@ export default function BatchImagesScreen() {
     if (!result.ok) return showToast(result.error);
     showToast(`Dados salvos: ${editing.code}.`);
     setEditing(null);
+  });
+
+  // Só o admin: a imagem sai por inteiro, com as análises e o arquivo no R2.
+  const { submit: confirmDelete, pending: deletingBusy } = useSubmitOnce(async () => {
+    if (!deleting) return;
+    const result = await adminDeleteImage(deleting.id);
+    if (!result.ok) return showToast(result.error);
+    showToast(
+      result.filesFailed
+        ? `Imagem excluída: ${result.code}. O arquivo não saiu do armazenamento; ele só ocupa espaço.`
+        : `Imagem excluída: ${result.code}.`,
+    );
+    setDeleting(null);
   });
 
   const { submit: confirmWithdraw, pending: withdrawingBusy } = useSubmitOnce(async () => {
@@ -136,6 +152,11 @@ export default function BatchImagesScreen() {
                       ) : null}
                     </View>
                   )}
+                  {isAdmin ? (
+                    <View className="flex-row pt-1">
+                      <Button label="Excluir" variant="danger" size="sm" icon={Trash2} onPress={() => setDeleting(img)} />
+                    </View>
+                  ) : null}
                 </View>
               </Card>
             );
@@ -189,6 +210,25 @@ export default function BatchImagesScreen() {
         <Callout tone="warning" icon={Archive} title="Nada é apagado">
           A imagem sai do estudo e não recebe mais atribuições. Se ela já foi atribuída, as análises pendentes são canceladas e
           somem da fila dos avaliadores. Só dá para retirar enquanto ninguém começou a analisar.
+        </Callout>
+      </Dialog>
+
+      <Dialog
+        visible={!!deleting}
+        onClose={() => setDeleting(null)}
+        title="Excluir imagem"
+        subtitle={deleting?.code}
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setDeleting(null)} />
+            <Button label="Excluir de vez" variant="danger" icon={Trash2} onPress={confirmDelete} loading={deletingBusy} />
+          </>
+        }
+      >
+        <Callout tone="danger" icon={Trash2} title="Não dá para desfazer">
+          {`A imagem sai do Segmenta e do armazenamento, junto com ${
+            deleting?.assignedEvaluatorIds.length ?? 0
+          } análise(s), as versões salvas e a validação. A exclusão fica registrada no log. Imagens do Google Drive continuam no Drive de quem criou o projeto.`}
         </Callout>
       </Dialog>
     </Screen>

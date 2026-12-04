@@ -31,6 +31,8 @@ export interface DbProfile {
   must_change_password: boolean;
   /** Conta criada pela própria pessoa (cadastro aberto). */
   self_signup: boolean;
+  /** Conta excluída pelo admin: nome e e-mail apagados, análises mantidas. */
+  anonymized_at?: string | null;
   institution: string | null;
   avatar_url: string | null;
   last_login_at: string | null;

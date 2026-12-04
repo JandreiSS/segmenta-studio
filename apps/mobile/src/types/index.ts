@@ -19,6 +19,8 @@ export interface User {
   mustChangePassword?: boolean;
   /** Conta criada pela própria pessoa (cadastro aberto): projetos só com Google Drive. */
   selfSignup?: boolean;
+  /** Excluída pelo admin (anonimizada). */
+  anonymized?: boolean;
 }
 
 export type MarkType = 'point' | 'box' | 'polygon';

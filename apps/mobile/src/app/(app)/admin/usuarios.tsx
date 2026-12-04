@@ -1,4 +1,4 @@
-import { Copy, KeyRound, Pencil, RotateCcw, Trash2 } from 'lucide-react-native';
+import { Copy, KeyRound, Pencil, RotateCcw, Trash2, UserX } from 'lucide-react-native';
 import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
@@ -23,6 +23,7 @@ export default function UsersScreen() {
   const createUser = useAppStore((s) => s.createUser);
   const toggleUserActive = useAppStore((s) => s.toggleUserActive);
   const resetUserPassword = useAppStore((s) => s.resetUserPassword);
+  const adminDeleteUser = useAppStore((s) => s.adminDeleteUser);
   const updateUserRoles = useAppStore((s) => s.updateUserRoles);
   const showToast = useAppStore((s) => s.showToast);
 
@@ -37,6 +38,7 @@ export default function UsersScreen() {
   const [modo, setModo] = useState<'senha' | 'convite'>('senha');
   const [shownPassword, setShownPassword] = useState<{ who: string; password: string } | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
+  const [deleting, setDeleting] = useState<User | null>(null);
 
   const toggleIn = (list: UserRole[], role: UserRole) => (list.includes(role) ? list.filter((r) => r !== role) : [...list, role]);
 
@@ -73,6 +75,13 @@ export default function UsersScreen() {
     setResetting(null);
   });
 
+  const { submit: confirmDelete, pending: deletingBusy } = useSubmitOnce(async () => {
+    if (!deleting) return;
+    const result = await adminDeleteUser(deleting.id);
+    showToast(result.ok ? `Usuário excluído: ${deleting.name}.` : result.error, result.ok ? 'success' : undefined);
+    if (result.ok) setDeleting(null);
+  });
+
   const copyPassword = async () => {
     if (!shownPassword || Platform.OS !== 'web') return;
     try {
@@ -92,12 +101,12 @@ export default function UsersScreen() {
     <Screen maxWidth={1024}>
       <PageHeader
         title="Usuários"
-        description="Contas são desativadas, nunca excluídas, para preservar o histórico."
+        description="Desativar bloqueia o acesso. Excluir apaga nome, e-mail e acesso; as análises da pessoa ficam no estudo."
         actions={<Button label="Novo usuário" onPress={() => setCreateOpen(true)} />}
       />
 
       <DataTable<User>
-        rows={users}
+        rows={users.filter((u) => !u.anonymized)}
         keyOf={(u) => u.id}
         columns={[
           {
@@ -142,7 +151,7 @@ export default function UsersScreen() {
           {
             key: 'a',
             title: 'Ações',
-            width: 150,
+            width: 190,
             align: 'right',
             render: (u) => (
               <View className="flex-row items-center justify-end gap-1">
@@ -160,10 +169,13 @@ export default function UsersScreen() {
                 ) : null}
                 {u.id !== me?.id ? (
                   u.isActive ? (
-                    <IconButton icon={Trash2} label={`Desativar ${u.name}`} color={colors.danger} onPress={() => toggleActive(u)} />
+                    <IconButton icon={UserX} label={`Desativar ${u.name}`} color={colors.danger} onPress={() => toggleActive(u)} />
                   ) : (
                     <IconButton icon={RotateCcw} label={`Reativar ${u.name}`} color={colors.primary} onPress={() => toggleActive(u)} />
                   )
+                ) : null}
+                {u.id !== me?.id && !u.roles.includes('Admin') ? (
+                  <IconButton icon={Trash2} label={`Excluir ${u.name}`} color={colors.danger} onPress={() => setDeleting(u)} />
                 ) : null}
               </View>
             ),
@@ -227,6 +239,24 @@ export default function UsersScreen() {
       >
         <Text className="font-sans text-[14px] leading-[21px] text-ink-muted">
           A senha atual deixa de valer, e a pessoa vai precisar criar uma senha nova no próximo login.
+        </Text>
+      </Dialog>
+
+      <Dialog
+        visible={!!deleting}
+        onClose={() => setDeleting(null)}
+        title="Excluir usuário"
+        subtitle={deleting ? `${deleting.name} · ${deleting.email}` : undefined}
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setDeleting(null)} />
+            <Button label="Excluir" variant="danger" icon={Trash2} onPress={confirmDelete} loading={deletingBusy} />
+          </>
+        }
+      >
+        <Text className="font-sans text-[14px] leading-[21px] text-ink-muted">
+          O nome, o e-mail e a instituição são apagados e a conta deixa de entrar. As análises que a pessoa fez continuam no
+          estudo como “Usuário removido”. Não dá para desfazer.
         </Text>
       </Dialog>
 

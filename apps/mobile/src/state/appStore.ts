@@ -152,6 +152,8 @@ interface AppState {
   updateImageMetadata: (imageId: string, organ: string, opticalMagnification: string) => Promise<Result>;
   /** Gestor: retira a imagem do lote (com motivo); análises pendentes são canceladas. */
   withdrawImage: (imageId: string, reason: string) => Promise<Result<{ cancelled: number }>>;
+  adminDeleteImage: (imageId: string) => Promise<Result<{ code: string; filesFailed: number }>>;
+  adminDeleteUser: (userId: string) => Promise<Result>;
   /** RF-04: a pessoa troca a senha provisória no primeiro login. */
   changeMyPassword: (current: string, next: string) => Promise<Result<{ role: UserRole }>>;
   toggleUserActive: (userId: string) => Promise<Result>;
@@ -474,6 +476,17 @@ export const useAppStore = create<AppState>()((set, get) => {
       return remote<{ cancelled: number }>(async () => {
         const res = await repo.withdrawImage(imageId, reason.trim());
         return res.ok ? { cancelled: res.cancelled ?? 0 } : { ok: false as const, error: res.error };
+      });
+    },
+    adminDeleteImage: async (imageId) =>
+      remote(async () => {
+        const res = await repo.adminDeleteImage(imageId);
+        return { code: res.code, filesFailed: res.files_failed };
+      }),
+    adminDeleteUser: async (userId) => {
+      if (userId === me()?.id) return { ok: false, error: 'Você não pode excluir a sua própria conta.' };
+      return remote(async () => {
+        await repo.adminDeleteUser(userId);
       });
     },
     resetUserPassword: async (userId) => {

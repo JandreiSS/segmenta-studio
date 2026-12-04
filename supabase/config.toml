@@ -16,6 +16,9 @@ verify_jwt = false
 [functions.admin-reset-password]
 verify_jwt = false
 
+[functions.admin-delete]
+verify_jwt = false
+
 [functions.auth-change-password]
 verify_jwt = false
 

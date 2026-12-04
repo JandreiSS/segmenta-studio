@@ -367,14 +367,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"created_by": string | null,"deactivated_at": string | null,"deactivated_by": string | null,"email": string,"id": string,"institution": string | null,"is_active": boolean,"last_login_at": string | null,"must_change_password": boolean,"name": string,"roles": (Database["public"]['Enums']["app_role"])[],"self_signup": boolean,"updated_at": string
+                    "anonymized_at": string | null,"avatar_url": string | null,"created_at": string,"created_by": string | null,"deactivated_at": string | null,"deactivated_by": string | null,"email": string,"id": string,"institution": string | null,"is_active": boolean,"last_login_at": string | null,"must_change_password": boolean,"name": string,"roles": (Database["public"]['Enums']["app_role"])[],"self_signup": boolean,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email": string,"id": string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name": string,"roles"?: (Database["public"]['Enums']["app_role"])[],"self_signup"?: boolean,"updated_at"?: string
+                    "anonymized_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email": string,"id": string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name": string,"roles"?: (Database["public"]['Enums']["app_role"])[],"self_signup"?: boolean,"updated_at"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email"?: string,"id"?: string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name"?: string,"roles"?: (Database["public"]['Enums']["app_role"])[],"self_signup"?: boolean,"updated_at"?: string
+                    "anonymized_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email"?: string,"id"?: string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name"?: string,"roles"?: (Database["public"]['Enums']["app_role"])[],"self_signup"?: boolean,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -644,6 +644,12 @@ isOneToOne: false
                            },
 "add_project_member_by_email":
 { Args: { "p_device"?: string,"p_email": string,"p_project_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: Json
+                           },
+"admin_anonymize_user":
+{ Args: { "p_admin": string,"p_device"?: string,"p_user_id": string }; Returns: Json
+                           },
+"admin_purge_image":
+{ Args: { "p_admin": string,"p_device"?: string,"p_image_id": string }; Returns: Json
                            },
 "admin_update_user":
 { Args: { "p_institution"?: string,"p_is_active"?: boolean,"p_name"?: string,"p_roles"?: (Database["public"]['Enums']["app_role"])[],"p_user_id": string }; Returns: Json

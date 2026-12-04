@@ -104,9 +104,17 @@ export async function putObject(key: string, bytes: Uint8Array, mime: string, sh
   if (!res.ok) throw new Error(`R2 PUT falhou (HTTP ${res.status}).`);
 }
 
-/** Apaga um objeto. Só é usado na quarentena: nada em projects/ é apagado. */
+/** Apaga um objeto da quarentena (envio abandonado ou recusado). */
 export async function deleteQuarantined(key: string): Promise<void> {
   if (!key.startsWith('quarantine/')) throw new Error('Só a quarentena pode ser apagada.');
+  const res = await r2().fetch(objectUrl(key), { method: 'DELETE' });
+  await res.body?.cancel();
+  if (!res.ok && res.status !== 404) throw new Error(`R2 DELETE falhou (HTTP ${res.status}).`);
+}
+
+/** Apaga uma imagem registrada (projects/...). Só a exclusão pelo admin chama. */
+export async function deleteProjectObject(key: string): Promise<void> {
+  if (!key.startsWith('projects/')) throw new Error('Chave fora de projects/.');
   const res = await r2().fetch(objectUrl(key), { method: 'DELETE' });
   await res.body?.cancel();
   if (!res.ok && res.status !== 404) throw new Error(`R2 DELETE falhou (HTTP ${res.status}).`);

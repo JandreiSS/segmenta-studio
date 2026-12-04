@@ -639,6 +639,18 @@ export const signUp = (data: { name: string; email: string; institution?: string
 export const resetUserPassword = (userId: string) =>
   invokeFunction<{ ok: boolean; temp_password: string }>('admin-reset-password', { user_id: userId });
 
+/** Só o admin: exclui a imagem por inteiro (registro, análises e o arquivo no R2). */
+export const adminDeleteImage = (imageId: string) =>
+  invokeFunction<{ ok: boolean; code: string; analyses: number; files: number; files_failed: number }>('admin-delete', {
+    kind: 'image',
+    image_id: imageId,
+    device: deviceLabel(),
+  });
+
+/** Só o admin: anonimiza o usuário (nome, e-mail e acesso somem; as análises ficam). */
+export const adminDeleteUser = (userId: string) =>
+  invokeFunction<{ ok: boolean }>('admin-delete', { kind: 'user', user_id: userId, device: deviceLabel() });
+
 export const changeMyPassword = (current: string, next: string) =>
   invokeFunction<{ ok: boolean }>('auth-change-password', { current_password: current, new_password: next });
 

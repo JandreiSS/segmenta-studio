@@ -42,6 +42,7 @@ export function toUser(p: DbProfile): User {
     lastLogin: p.last_login_at ?? undefined,
     mustChangePassword: p.must_change_password ?? false,
     selfSignup: p.self_signup ?? false,
+    anonymized: !!p.anonymized_at,
   };
 }
 
