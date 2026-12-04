@@ -5,6 +5,7 @@ import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 
 import { AuthCard, AuthShell } from '@/components/layout/AuthShell';
 import { Button } from '@/components/ui/Button';
+import { DownloadDesktopButton } from '@/features/desktop/DownloadDesktop';
 import { Callout } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { roleHome, useAppStore } from '@/state/appStore';
@@ -116,6 +117,7 @@ export default function LoginScreen() {
               Para anotar as suas próprias imagens. Elas e as anotações ficam só neste computador; nada é enviado à internet.
               Projetos de anotação cega usam a conta.
             </Text>
+            <DownloadDesktopButton />
           </View>
         ) : null}
 

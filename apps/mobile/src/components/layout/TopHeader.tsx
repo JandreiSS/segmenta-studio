@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/components/layout/AuthShell';
+import { DownloadDesktopLink } from '@/features/desktop/DownloadDesktop';
 import { ROLE_ORDER, roleHome, useAppStore } from '@/state/appStore';
 import type { UserRole } from '@/types';
 
@@ -144,6 +145,7 @@ export function TopHeader() {
 
         {localMode ? (
           <View className="flex-row items-center gap-3">
+            <DownloadDesktopLink compact={compact} />
             <Pressable
               onPress={() => showToast('Uso local: as imagens e as anotações ficam só neste computador.')}
               accessibilityLabel="Uso local, sem login"
@@ -166,6 +168,7 @@ export function TopHeader() {
           </View>
         ) : (
         <View className="flex-row items-center gap-3">
+          <DownloadDesktopLink compact={compact} />
           {!isOnline ? (
             <Pressable
               onPress={() => showToast('Sem conexão: o rascunho fica salvo no aparelho até a rede voltar.')}
