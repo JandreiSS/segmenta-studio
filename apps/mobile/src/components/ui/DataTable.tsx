@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 // Texto longo sem espaços (ex.: nome técnico do navegador) quebra dentro da coluna, na web.
@@ -14,7 +14,11 @@ export interface Column<T> {
 
 /**
  * Tabela limpa no padrão do Figma (sem moldura externa; cabeçalho leve e linhas
- * separadas por #eef0f4, com rolagem horizontal em telas menores).
+ * separadas por #eef0f4).
+ *  - Tela larga (computador): a tabela cabe inteira; as colunas dividem a largura na
+ *    proporção de `width` e o texto quebra.
+ *  - Tela estreita (celular, tablet ou abaixo de 60% da soma das larguras): cada coluna
+ *    mantém a largura mínima e a tabela rola na horizontal.
  */
 export function DataTable<T>({
   columns,
@@ -27,49 +31,59 @@ export function DataTable<T>({
   keyOf: (row: T) => string;
   empty?: string;
 }) {
+  const [width, setWidth] = useState(0);
   const totalWidth = columns.reduce((sum, c) => sum + c.width, 0);
+  const scroll = width > 0 && (width < 768 || width < totalWidth * 0.6);
   const alignClass = (align?: Column<T>['align']) =>
     align === 'center' ? 'items-center' : align === 'right' ? 'items-end' : 'items-start';
+  const colStyle = (c: Column<T>) =>
+    scroll
+      ? { flexGrow: 1, flexBasis: c.width, minWidth: c.width }
+      : { flexGrow: c.width, flexShrink: 1, flexBasis: 0, minWidth: 0 };
 
-  return (
-    <View className="w-full bg-white">
-      <ScrollView horizontal showsHorizontalScrollIndicator>
-        <View style={{ minWidth: totalWidth }} className="w-full">
-          <View className="flex-row border-b border-line pb-4 pt-1">
+  const table = (
+    <View style={scroll ? { minWidth: totalWidth } : undefined} className="w-full">
+      <View className="flex-row border-b border-line pb-4 pt-1">
+        {columns.map((c, idx) => (
+          <View key={c.key} style={colStyle(c)} className={`${idx < columns.length - 1 ? 'pr-4' : ''} ${alignClass(c.align)}`}>
+            <Text className={`font-sans-semibold text-[12px] text-ink-muted ${c.align === 'right' ? 'text-right' : ''}`}>
+              {c.title}
+            </Text>
+          </View>
+        ))}
+      </View>
+      {rows.length === 0 ? (
+        <View className="items-center border-b border-line-soft py-10">
+          <Text className="font-sans text-[14px] text-ink-muted">{empty}</Text>
+        </View>
+      ) : (
+        rows.map((row) => (
+          <View key={keyOf(row)} className="flex-row border-b border-line-soft web:hover:bg-surface-subtle/60">
             {columns.map((c, idx) => (
               <View
                 key={c.key}
-                style={{ flexGrow: 1, flexBasis: c.width, minWidth: c.width }}
-                className={`${idx < columns.length - 1 ? 'pr-4' : ''} ${alignClass(c.align)}`}
+                // overflow hidden: nenhuma célula invade a coluna vizinha
+                style={{ ...colStyle(c), overflow: 'hidden' }}
+                className={`justify-center py-5 ${idx < columns.length - 1 ? 'pr-4' : ''} ${alignClass(c.align)}`}
               >
-                <Text className={`font-sans-semibold text-[12px] text-ink-muted ${c.align === 'right' ? 'text-right' : ''}`}>
-                  {c.title}
-                </Text>
+                {c.render(row)}
               </View>
             ))}
           </View>
-          {rows.length === 0 ? (
-            <View className="items-center border-b border-line-soft py-10">
-              <Text className="font-sans text-[14px] text-ink-muted">{empty}</Text>
-            </View>
-          ) : (
-            rows.map((row) => (
-              <View key={keyOf(row)} className="flex-row border-b border-line-soft web:hover:bg-surface-subtle/60">
-                {columns.map((c, idx) => (
-                  <View
-                    key={c.key}
-                    // overflow hidden: nenhuma célula invade a coluna vizinha
-                    style={{ flexGrow: 1, flexBasis: c.width, minWidth: c.width, overflow: 'hidden' }}
-                    className={`justify-center py-5 ${idx < columns.length - 1 ? 'pr-4' : ''} ${alignClass(c.align)}`}
-                  >
-                    {c.render(row)}
-                  </View>
-                ))}
-              </View>
-            ))
-          )}
-        </View>
-      </ScrollView>
+        ))
+      )}
+    </View>
+  );
+
+  return (
+    <View className="w-full bg-white" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {scroll ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator>
+          {table}
+        </ScrollView>
+      ) : (
+        table
+      )}
     </View>
   );
 }

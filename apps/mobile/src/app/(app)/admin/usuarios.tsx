@@ -144,7 +144,7 @@ export default function UsersScreen() {
             width: 330,
             align: 'right',
             render: (u) => (
-              <View className="flex-row items-center justify-end gap-2">
+              <View className="flex-row flex-wrap items-center justify-end gap-2">
                 {u.id !== me?.id ? (
                   <Pressable
                     onPress={() => toggleActive(u)}
