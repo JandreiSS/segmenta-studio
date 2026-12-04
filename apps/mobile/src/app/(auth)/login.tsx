@@ -68,7 +68,8 @@ export default function LoginScreen() {
           ref={passwordRef}
           label="Senha"
           hint={
-            <Pressable onPress={() => router.push('/esqueci-senha')} accessibilityRole="link" hitSlop={8}>
+            // tabIndex -1: o Tab vai do e-mail direto para a senha; o link continua clicável.
+            <Pressable onPress={() => router.push('/esqueci-senha')} accessibilityRole="link" hitSlop={8} tabIndex={-1}>
               <Text className="font-sans-semibold text-[13px] text-primary">Esqueci a senha</Text>
             </Pressable>
           }
