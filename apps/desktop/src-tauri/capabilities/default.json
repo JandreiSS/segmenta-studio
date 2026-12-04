@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Janela principal: eventos (progresso do download da IA) e os comandos do app.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "updater:default"]
 }

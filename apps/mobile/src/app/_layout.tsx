@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastHost } from '@/components/ui/Screen';
 import { DATA_MODE } from '@/data/mode';
+import { UpdatePrompt } from '@/features/desktop/UpdatePrompt';
 import { useAppStore } from '@/state/appStore';
 import { appFonts } from '@/theme/fonts';
 
@@ -52,6 +53,7 @@ export default function RootLayout() {
         <View className="flex-1 bg-white">
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#ffffff' } }} />
           <ToastHost />
+          <UpdatePrompt />
         </View>
       </QueryClientProvider>
     </SafeAreaProvider>

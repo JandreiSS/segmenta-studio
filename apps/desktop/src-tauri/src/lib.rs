@@ -2,6 +2,7 @@
 //! leve (WebView do sistema), mais a IA local, que só é baixada quando alguém pede.
 
 mod ai;
+mod update;
 
 use tauri::Manager;
 
@@ -16,13 +17,16 @@ fn desktop_info() -> serde_json::Value {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ai::SharedAi::default())
         .invoke_handler(tauri::generate_handler![
             desktop_info,
             ai::ai_info,
             ai::ai_install,
             ai::ai_start,
-            ai::ai_uninstall
+            ai::ai_uninstall,
+            update::update_check,
+            update::update_install
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Segmenta Studio")

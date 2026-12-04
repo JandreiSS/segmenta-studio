@@ -1,7 +1,7 @@
 {
   "name": "segmenta-desktop",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "App de desktop do Segmenta Studio (Tauri 2): o app web empacotado e a IA local baixada sob demanda.",
   "scripts": {
     "tauri": "tauri",
