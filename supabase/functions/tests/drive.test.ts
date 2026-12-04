@@ -90,7 +90,7 @@ Deno.test('imagem do Drive: devolve o endereço do arquivo público', async () =
 
 // --- auth-signup ---------------------------------------------------------------------------
 
-const NOVA = { name: 'Pessoa Nova', email: ' Nova@Teste.Local ', password: 'senhaforte123', accept_terms: true };
+const NOVA = { name: 'Pessoa Nova', email: ' Nova@Teste.Local ', password: 'aaaaaaaaa1', accept_terms: true };
 const criado = (c: { method: string; path: string }) =>
   c.method === 'POST' && c.path === '/auth/v1/admin/users' ? resposta({ id: 'novo-id', email: 'nova@teste.local' }) : undefined;
 

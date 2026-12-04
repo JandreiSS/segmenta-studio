@@ -2,3 +2,5 @@
 # teste da senha provisória (RF-04), não é segredo. Só estas duas ocorrências exatas.
 111476a590c73341f2523be469be34f287ac87bd:apps/mobile/src/data/__tests__/senhaProvisoria.test.ts:generic-api-key:18
 111476a590c73341f2523be469be34f287ac87bd:apps/mobile/src/data/__tests__/senhaProvisoria.test.ts:generic-api-key:22
+# Senha de mentira no teste do cadastro aberto (commit 4f53b52), não é segredo; trocada depois.
+4f53b522c863cb595120c6caeeb0323b8cbf9827:supabase/functions/tests/drive.test.ts:generic-api-key:93

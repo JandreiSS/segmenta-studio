@@ -1,7 +1,7 @@
 -- Cadastro aberto e projetos com as imagens no Google Drive de quem cria.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(23);
 select tests.criar_cenario();
 
 -- Duas contas de cadastro aberto (como a Edge Function auth-signup cria).
@@ -70,12 +70,26 @@ select throws_ok($$select public.register_drive_image(tests.uid('f1'), (select (
                    'arquivo1234567890', repeat('a', 64), 'image/png', 100, 10, 10)$$, '42501', null,
   'o app não registra imagens do Drive direto');
 reset role;
+select set_config('request.jwt.claims', '', true);
 select is(public.register_drive_image(tests.uid('f1'), (select (r ->> 'batch_id')::uuid from t_lote),
           'arquivo1234567890', repeat('a', 64), 'image/png', 100, 10, 10) ->> 'code', 'LT01-0001',
   'o backend registra a imagem do Drive');
 select is(public.register_drive_image(tests.uid('f1'), (select (r ->> 'batch_id')::uuid from t_lote),
           'arquivo1234567890', repeat('a', 64), 'image/png', 100, 10, 10) ->> 'status', 'already',
   'sincronizar de novo não duplica');
+
+-- O Auth grava o app_metadata depois do insert: o perfil recebe os papéis na atualização.
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
+values (tests.uid('f3'), 'tardia@teste.local', '{"provider": "email"}', '{"name": "Conta Tardia"}');
+update auth.users set raw_app_meta_data = raw_app_meta_data
+  || '{"roles": ["gestor", "avaliador", "validador", "admin"], "self_signup": true}' where id = tests.uid('f3');
+select is((select roles::text from public.profiles where id = tests.uid('f3')), '{gestor,avaliador,validador}',
+  'cadastro aberto: papéis chegam na atualização do app_metadata (nunca admin)');
+select is((select self_signup from public.profiles where id = tests.uid('f3')), true,
+  'cadastro aberto: self_signup chega na atualização do app_metadata');
+update auth.users set raw_app_meta_data = raw_app_meta_data || '{"roles": ["validador"]}' where id = tests.uid('f3');
+select is((select roles::text from public.profiles where id = tests.uid('f3')), '{gestor,avaliador,validador}',
+  'perfil que já tem papel não é sobrescrito pelo app_metadata');
 
 select * from finish();
 rollback;
