@@ -12,9 +12,10 @@ import { Select } from '@/components/ui/Select';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
 import * as repo from '@/data/repo';
-import { saveTextFile } from '@/services/download';
+import { saveBinaryFile, saveTextFile } from '@/services/download';
 import { useAppStore } from '@/state/appStore';
 import type { EvaluatorAnalysis, ImageItem } from '@/types';
+import { buildEvaluatorZip } from '@/utils/exportZip';
 import { type ClassCounts, countByClass, DEFAULT_LABELS, generateCsvExport, generateLabelmeJson, sortLabels, totalOf } from '@/utils/classes';
 
 interface Row {
@@ -56,6 +57,28 @@ export default function AnalysesExportScreen() {
 
   const batchName = batchId === 'all' ? 'Todos os lotes' : (batches.find((b) => b.id === batchId)?.name ?? batchId);
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+  const csvContent = () =>
+    generateCsvExport(
+      batchName,
+      labels,
+      rows.map((r) => ({
+        imageCode: r.image.code,
+        evaluatorCode: r.analysis.evaluatorCode, // anonimizado: nunca o nome
+        counts: r.counts,
+        status: r.analysis.status,
+        lastSavedAt: r.analysis.lastSavedAt,
+        observation: r.analysis.observation,
+      })),
+    );
+
+  // Uma pasta por avaliador, com um JSON por imagem (as imagens ficam no Drive ou no R2).
+  const exportZip = async () => {
+    const zip = buildEvaluatorZip(project?.name ?? 'Projeto', rows, labels, csvContent());
+    await saveBinaryFile(`segmenta_por_avaliador_${stamp}.zip`, zip, 'application/zip');
+    addAuditLog('EXPORTACAO', 'export', `ZIP por avaliador · ${batchName} · ${rows.length} análises.`);
+    showToast(`Exportação concluída: ${rows.length} análise(s) em pastas por avaliador.`);
+  };
 
   const exportCsv = async () => {
     const csv = generateCsvExport(
@@ -121,6 +144,7 @@ export default function AnalysesExportScreen() {
         actions={
           <>
             <Button label="Exportar CSV" variant="outline" onPress={exportCsv} disabled={!rows.length} />
+            <Button label="ZIP por avaliador" variant="outline" onPress={exportZip} disabled={!rows.length} />
             {Platform.OS === 'web' ? (
               <Button label="Exportar LabelMe JSON" onPress={() => exportLabelme(rows)} disabled={!rows.length} />
             ) : null}

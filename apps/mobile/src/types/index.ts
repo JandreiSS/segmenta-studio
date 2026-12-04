@@ -17,6 +17,8 @@ export interface User {
   lastLogin?: string;
   /** Senha provisória: precisa trocar no primeiro login (RF-04). */
   mustChangePassword?: boolean;
+  /** Conta criada pela própria pessoa (cadastro aberto): projetos só com Google Drive. */
+  selfSignup?: boolean;
 }
 
 export type MarkType = 'point' | 'box' | 'polygon';
@@ -126,6 +128,8 @@ export interface Batch {
   description: string;
   imagesCount: number;
   completedImagesCount: number;
+  /** Pasta pública do Google Drive com as imagens (projetos drive). */
+  driveFolderId?: string;
 }
 
 export interface UploadBatchResult {
@@ -173,4 +177,6 @@ export interface Project {
   batchesCount: number;
   createdAt: string;
   status: 'ativo' | 'concluido' | 'pausado';
+  /** Onde ficam as imagens: bucket do Segmenta (r2) ou pasta pública do Google Drive do gestor. */
+  storage?: 'r2' | 'drive';
 }

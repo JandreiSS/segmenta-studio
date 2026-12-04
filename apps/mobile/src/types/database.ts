@@ -29,6 +29,8 @@ export interface DbProfile {
   is_active: boolean;
   /** Senha provisória: precisa trocar no primeiro login (só o backend muda). */
   must_change_password: boolean;
+  /** Conta criada pela própria pessoa (cadastro aberto). */
+  self_signup: boolean;
   institution: string | null;
   avatar_url: string | null;
   last_login_at: string | null;
@@ -46,6 +48,8 @@ export interface DbProject {
   description: string;
   manager_id: string;
   status: DbProjectStatus;
+  /** 'r2' (bucket do Segmenta) ou 'drive' (pasta pública do Google Drive do gestor). */
+  storage: string;
   request_id: string | null;
   created_by: string | null;
   created_at: string;
@@ -71,6 +75,8 @@ export interface DbBatch {
   name: string;
   description: string;
   evaluators_per_image: number;
+  /** Pasta pública do Google Drive com as imagens (projetos drive). */
+  drive_folder_id: string | null;
   request_id: string | null;
   created_by: string | null;
   created_at: string;
@@ -249,6 +255,9 @@ export type RpcName =
   | 'save_analysis_version'
   | 'save_analysis_draft'
   | 'add_project_member'
+  | 'add_project_member_by_email'
+  | 'create_drive_project'
+  | 'create_drive_batch'
   | 'remove_project_member'
   | 'team_candidates'
   | 'update_image_metadata'
@@ -290,6 +299,8 @@ export interface MySession {
   two_factor_verified?: boolean;
   /** Senha provisória ainda não trocada (RF-04). */
   must_change_password?: boolean;
+  /** Conta de cadastro aberto. */
+  self_signup?: boolean;
 }
 
 export interface LabelInfo {

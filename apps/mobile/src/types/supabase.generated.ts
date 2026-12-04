@@ -177,14 +177,14 @@ isOneToOne: false
                   ]
                 },"batches": {
                   Row: {
-                    "code": string,"created_at": string,"created_by": string | null,"description": string,"evaluators_per_image": number,"id": string,"name": string,"project_id": string,"request_id": string | null,"updated_at": string
+                    "code": string,"created_at": string,"created_by": string | null,"description": string,"drive_folder_id": string | null,"evaluators_per_image": number,"id": string,"name": string,"project_id": string,"request_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"evaluators_per_image"?: number,"id"?: string,"name": string,"project_id": string,"request_id"?: string | null,"updated_at"?: string
+                    "code": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"drive_folder_id"?: string | null,"evaluators_per_image"?: number,"id"?: string,"name": string,"project_id": string,"request_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"evaluators_per_image"?: number,"id"?: string,"name"?: string,"project_id"?: string,"request_id"?: string | null,"updated_at"?: string
+                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"drive_folder_id"?: string | null,"evaluators_per_image"?: number,"id"?: string,"name"?: string,"project_id"?: string,"request_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -367,14 +367,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"created_by": string | null,"deactivated_at": string | null,"deactivated_by": string | null,"email": string,"id": string,"institution": string | null,"is_active": boolean,"last_login_at": string | null,"must_change_password": boolean,"name": string,"roles": (Database["public"]['Enums']["app_role"])[],"updated_at": string
+                    "avatar_url": string | null,"created_at": string,"created_by": string | null,"deactivated_at": string | null,"deactivated_by": string | null,"email": string,"id": string,"institution": string | null,"is_active": boolean,"last_login_at": string | null,"must_change_password": boolean,"name": string,"roles": (Database["public"]['Enums']["app_role"])[],"self_signup": boolean,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email": string,"id": string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name": string,"roles"?: (Database["public"]['Enums']["app_role"])[],"updated_at"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email": string,"id": string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name": string,"roles"?: (Database["public"]['Enums']["app_role"])[],"self_signup"?: boolean,"updated_at"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email"?: string,"id"?: string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name"?: string,"roles"?: (Database["public"]['Enums']["app_role"])[],"updated_at"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"created_by"?: string | null,"deactivated_at"?: string | null,"deactivated_by"?: string | null,"email"?: string,"id"?: string,"institution"?: string | null,"is_active"?: boolean,"last_login_at"?: string | null,"must_change_password"?: boolean,"name"?: string,"roles"?: (Database["public"]['Enums']["app_role"])[],"self_signup"?: boolean,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -437,14 +437,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "code": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"manager_id": string,"name": string,"request_id": string | null,"status": Database["public"]['Enums']["project_status"],"updated_at": string
+                    "code": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"manager_id": string,"name": string,"request_id": string | null,"status": Database["public"]['Enums']["project_status"],"storage": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"manager_id": string,"name": string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"updated_at"?: string
+                    "code": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"manager_id": string,"name": string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"storage"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"manager_id"?: string,"name"?: string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"updated_at"?: string
+                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"manager_id"?: string,"name"?: string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"storage"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -642,6 +642,9 @@ isOneToOne: false
             "add_project_member":
 { Args: { "p_device"?: string,"p_profile_id": string,"p_project_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: Json
                            },
+"add_project_member_by_email":
+{ Args: { "p_device"?: string,"p_email": string,"p_project_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: Json
+                           },
 "admin_update_user":
 { Args: { "p_institution"?: string,"p_is_active"?: boolean,"p_name"?: string,"p_roles"?: (Database["public"]['Enums']["app_role"])[],"p_user_id": string }; Returns: Json
                            },
@@ -653,6 +656,15 @@ isOneToOne: false
                            },
 "count_login_failures":
 { Args: { "p_email": string }; Returns: Json
+                           },
+"count_recent_signups":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"create_drive_batch":
+{ Args: { "p_evaluators_per_image"?: number,"p_folder_id": string,"p_name": string,"p_project_id": string,"p_request_id"?: string }; Returns: Json
+                           },
+"create_drive_project":
+{ Args: { "p_description"?: string,"p_name": string,"p_request_id"?: string }; Returns: Json
                            },
 "decide_reevaluation":
 { Args: { "p_approve": boolean,"p_device"?: string,"p_note"?: string,"p_request_id": string }; Returns: Json
@@ -681,6 +693,9 @@ isOneToOne: false
 "log_event":
 { Args: { "p_action": string,"p_batch_id"?: string,"p_category"?: Database["public"]['Enums']["audit_category"],"p_details"?: Json,"p_device"?: string,"p_image_id"?: string,"p_project_id"?: string }; Returns: number
                            },
+"log_signup":
+{ Args: { "p_device"?: string,"p_user_id": string }; Returns: undefined
+                           },
 "log_upload_rejected":
 { Args: { "p_batch_id": string,"p_device"?: string,"p_reason": string,"p_sha256": string,"p_user_id": string }; Returns: undefined
                            },
@@ -689,6 +704,9 @@ isOneToOne: false
                            },
 "open_analysis":
 { Args: { "p_analysis_id": string,"p_device"?: string }; Returns: Json
+                           },
+"register_drive_image":
+{ Args: { "p_batch_id": string,"p_device"?: string,"p_file_id": string,"p_height_px": number,"p_mime_type": string,"p_sha256": string,"p_size_bytes": number,"p_user_id": string,"p_width_px": number }; Returns: Json
                            },
 "register_image":
 { Args: { "p_batch_id": string,"p_device"?: string,"p_height_px": number,"p_metadata_sanitized"?: boolean,"p_mime_type": string,"p_optical_magnification"?: string,"p_organ"?: string,"p_preview_storage_key"?: string,"p_sha256": string,"p_size_bytes": number,"p_storage_key": string,"p_width_px": number }; Returns: Json

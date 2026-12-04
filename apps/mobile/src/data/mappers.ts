@@ -41,6 +41,7 @@ export function toUser(p: DbProfile): User {
     createdAt: p.created_at,
     lastLogin: p.last_login_at ?? undefined,
     mustChangePassword: p.must_change_password ?? false,
+    selfSignup: p.self_signup ?? false,
   };
 }
 
@@ -55,6 +56,7 @@ export function toProject(p: DbProject, users: User[], batchCount: number): Proj
     batchesCount: batchCount,
     createdAt: p.created_at,
     status: p.status,
+    storage: p.storage === 'drive' ? 'drive' : 'r2',
   };
 }
 
@@ -69,6 +71,7 @@ export function toBatch(b: DbBatch, users: User[], imagesCount: number, complete
     description: b.description,
     imagesCount,
     completedImagesCount: completed,
+    driveFolderId: b.drive_folder_id ?? undefined,
   };
 }
 

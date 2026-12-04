@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Scale, UserMinus, Users } from 'lucide-react-native';
+import { AlertTriangle, Mail, Scale, UserMinus, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -25,6 +25,10 @@ export default function TeamScreen() {
   const users = useAppStore((s) => s.users);
   const members = useAppStore((s) => s.projectMembers);
   const addMember = useAppStore((s) => s.addProjectMember);
+  const addByEmail = useAppStore((s) => s.addProjectMemberByEmail);
+  // Conta de cadastro aberto: não vê a lista de usuários, convida pelo e-mail.
+  const byEmail = useAppStore((s) => !!s.currentUser?.selfSignup);
+  const [email, setEmail] = useState('');
   const removeMember = useAppStore((s) => s.removeProjectMember);
   const showToast = useAppStore((s) => s.showToast);
 
@@ -48,6 +52,17 @@ export default function TeamScreen() {
     }
     showToast(`${users.find((u) => u.id === chosen)?.name ?? 'Pessoa'} entrou na equipe como ${role}.`);
     setCandidateId(null);
+  });
+
+  const { submit: invite, pending: inviting } = useSubmitOnce(async () => {
+    if (!project || !email.trim()) return;
+    const result = await addByEmail(project.id, email, role);
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    showToast(`${email.trim()} entrou na equipe como ${role}.`, 'success');
+    setEmail('');
   });
 
   const { submit: confirmRemove, pending: removingBusy } = useSubmitOnce(async () => {
@@ -89,7 +104,23 @@ export default function TeamScreen() {
                 { value: 'Validador', label: 'Validador' },
               ]}
             />
-            {candidates.length ? (
+            {byEmail ? (
+              <View className="flex-row flex-wrap items-end gap-3">
+                <View className="min-w-[260px] flex-1">
+                  <TextField
+                    label="E-mail da conta no Segmenta"
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="colega@instituto.org.br"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    returnKeyType="go"
+                    onSubmitEditing={invite}
+                  />
+                </View>
+                <Button label="Convidar" icon={Mail} onPress={invite} loading={inviting} disabled={!email.trim()} />
+              </View>
+            ) : candidates.length ? (
               <View className="flex-row flex-wrap items-end gap-3">
                 <View className="min-w-[260px] flex-1">
                   <Select
@@ -107,7 +138,9 @@ export default function TeamScreen() {
               </Text>
             )}
             <Text className="font-sans text-[13px] leading-[19.5px] text-ink-muted">
-              O gestor do projeto não entra na equipe dele (RN-07). Papéis novos são dados pelo administrador.
+              {byEmail
+                ? 'A pessoa precisa ter uma conta no Segmenta (em "Criar conta", na tela de entrada). Você não entra na equipe do próprio projeto (anotação cega).'
+                : 'O gestor do projeto não entra na equipe dele (RN-07). Papéis novos são dados pelo administrador.'}
             </Text>
           </Card>
 

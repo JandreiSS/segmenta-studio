@@ -11,12 +11,13 @@ export interface ManagedBatch {
 export async function managedBatch(req: Request, token: string, userId: string, batchId: unknown): Promise<ManagedBatch> {
   const { data: batch } = await userClient(req, token)
     .from('batches')
-    .select('id, project_id, projects!inner(manager_id, status)')
+    .select('id, project_id, projects!inner(manager_id, status, storage)')
     .eq('id', String(batchId ?? ''))
     .maybeSingle();
-  const project = (batch as unknown as { projects?: { manager_id: string; status: string } } | null)?.projects;
+  const project = (batch as unknown as { projects?: { manager_id: string; status: string; storage?: string } } | null)?.projects;
   if (!batch || project?.manager_id !== userId) throw new HttpError(404, 'Lote não encontrado.');
   if (project.status !== 'ativo') throw new HttpError(409, 'O projeto não está ativo.');
+  if (project.storage === 'drive') throw new HttpError(409, 'Este projeto usa o Google Drive: sincronize a pasta do lote.');
   return { id: String(batch.id), project_id: String(batch.project_id) };
 }
 

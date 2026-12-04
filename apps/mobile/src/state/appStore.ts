@@ -29,6 +29,7 @@ import type {
   User,
   UserRole,
 } from '@/types';
+import { parseDriveFolderId } from '@/utils/drive';
 import { passwordProblem } from '@/utils/password';
 import { DEFAULT_LABELS, MAX_ACTIVE_LABELS, type ProjectLabel } from '@/utils/classes';
 
@@ -169,6 +170,10 @@ interface AppState {
   /** R-30: o gestor aprova ou recusa (recusar exige justificativa). */
   decideReevaluation: (analysisId: string, approve: boolean, note: string) => Promise<Result>;
   addProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result>;
+  addProjectMemberByEmail: (projectId: string, email: string, role: ProjectMember['role']) => Promise<Result>;
+  createDriveProject: (name: string, description: string, requestId: string) => Promise<Result<{ projectId: string }>>;
+  createDriveBatch: (projectId: string, name: string, folderLink: string, evaluatorsPerImage: number, requestId: string) => Promise<Result>;
+  syncDriveBatch: (batchId: string) => Promise<Result<{ report: repo.DriveSyncResult }>>;
   removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
   decideAnalysisInclusion: (analysisId: string, include: boolean, justification: string) => Promise<Result>;
 }
@@ -519,6 +524,37 @@ export const useAppStore = create<AppState>()((set, get) => {
         return res.ok ? undefined : { ok: false as const, error: res.error };
       });
     },
+    addProjectMemberByEmail: async (projectId, email, role) => {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return { ok: false, error: 'Informe um e-mail válido.' };
+      return remote(async () => {
+        const res = await repo.addProjectMemberByEmail(projectId, email, role);
+        if (res.ok) return undefined;
+        return {
+          ok: false as const,
+          error: res.error === 'NO_ACCOUNT' ? 'Não há conta com este e-mail. Peça para a pessoa criar a conta no Segmenta e tente de novo.' : res.error,
+        };
+      });
+    },
+    createDriveProject: async (name, description, requestId) => {
+      if (name.trim().length < 3) return { ok: false, error: 'O nome do projeto precisa ter ao menos 3 caracteres.' };
+      const result = await remote<{ projectId: string }>(async () => {
+        const res = await repo.createDriveProject(name.trim(), description.trim(), requestId);
+        return res.ok ? { projectId: res.project_id } : { ok: false as const, error: res.error };
+      });
+      if (result.ok) set({ activeProjectId: result.projectId });
+      return result;
+    },
+    createDriveBatch: async (projectId, name, folderLink, evaluatorsPerImage, requestId) => {
+      const folderId = parseDriveFolderId(folderLink);
+      if (!name.trim()) return { ok: false, error: 'O nome do lote é obrigatório.' };
+      if (!folderId) return { ok: false, error: 'Cole o link da pasta do Google Drive (drive.google.com/drive/folders/...).' };
+      if (evaluatorsPerImage < 1 || evaluatorsPerImage > 26) return { ok: false, error: 'N deve ficar entre 1 e 26.' };
+      return remote(async () => {
+        const res = await repo.createDriveBatch(projectId, name.trim(), folderId, evaluatorsPerImage, requestId);
+        return res.ok ? undefined : { ok: false as const, error: res.error };
+      });
+    },
+    syncDriveBatch: async (batchId) => remote<{ report: repo.DriveSyncResult }>(async () => ({ report: await repo.syncDriveBatch(batchId) })),
     removeProjectMember: async (projectId, profileId, role) => {
       return remote<{ suspended: number }>(async () => {
         const res = await repo.removeProjectMember(projectId, profileId, role);

@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import type { DocumentPickerAsset } from 'expo-document-picker';
-import { AlertTriangle, CheckCircle2, FileImage, Layers, Upload } from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, ExternalLink, FileImage, FolderOpen, Layers, RefreshCw, Upload } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Callout, Card, EmptyState, PageHeader } from '@/components/ui/Card';
@@ -12,17 +12,26 @@ import { Grid } from '@/components/ui/Grid';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { env } from '@/config/env';
+import type { DriveSyncResult } from '@/data/repo';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
 import { type FileMetadataReport, inspectAssets } from '@/services/cloudflare';
 import { pickImages } from '@/services/files';
 import { type UploadSummary, useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
+import { driveFolderUrl } from '@/utils/drive';
 import { newRequestId, useSubmitOnce } from '@/utils/submitGuard';
 
 // Lotes e upload (RF-08, RF-09, RF-11, RF-29, RNV-07).
 export default function BatchesAndImagesScreen() {
   const { project, batches, images } = useManagerScope();
   const createBatch = useAppStore((s) => s.createBatch);
+  const createDriveBatch = useAppStore((s) => s.createDriveBatch);
+  const syncDriveBatch = useAppStore((s) => s.syncDriveBatch);
+  // Projeto do Google Drive: o lote é uma pasta pública do Drive do gestor.
+  const drive = project?.storage === 'drive';
+  const [folderLink, setFolderLink] = useState('');
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const [syncReport, setSyncReport] = useState<{ batch: string; report: DriveSyncResult } | null>(null);
   const uploadImages = useAppStore((s) => s.uploadImages);
   const showToast = useAppStore((s) => s.showToast);
 
@@ -48,17 +57,37 @@ export default function BatchesAndImagesScreen() {
 
   const { submit: submitBatch, pending: creatingBatch } = useSubmitOnce(async () => {
     if (!project) return;
-    const result = await createBatch(project.id, name, Number.parseInt(n, 10) || 0, description, requestId);
+    const result = drive
+      ? await createDriveBatch(project.id, name, folderLink, Number.parseInt(n, 10) || 0, requestId)
+      : await createBatch(project.id, name, Number.parseInt(n, 10) || 0, description, requestId);
     if (!result.ok) {
       showToast(result.error);
       return;
     }
-    showToast(`Lote criado: ${name.trim()} já está na lista.`);
+    showToast(drive ? `Lote criado: ${name.trim()}. Clique em "Sincronizar com o Drive" para trazer as imagens.` : `Lote criado: ${name.trim()} já está na lista.`);
     setCreateOpen(false);
     setName('');
     setN('3');
     setDescription('');
+    setFolderLink('');
   });
+
+  const sync = async (batchId: string, batchName: string) => {
+    setSyncing(batchId);
+    const result = await syncDriveBatch(batchId);
+    setSyncing(null);
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    setSyncReport({ batch: batchName, report: result.report });
+    const r = result.report;
+    const problems = r.duplicates.length + r.rejected.length;
+    showToast(
+      `${r.imported.length} imagem(ns) nova(s)${r.already ? `, ${r.already} já estavam no lote` : ''}${problems ? `, ${problems} com aviso` : ''}.`,
+      problems ? 'warning' : 'success',
+    );
+  };
 
   const openUpload = (id?: string) => {
     setTargetBatch(id ?? batchId);
@@ -105,7 +134,7 @@ export default function BatchesAndImagesScreen() {
         actions={
           <>
             <ProjectPicker />
-            <Button label="Upload de imagens" variant="outline" disabled={!batches.length} onPress={() => openUpload()} />
+            {!drive ? <Button label="Upload de imagens" variant="outline" disabled={!batches.length} onPress={() => openUpload()} /> : null}
             <Button label="Novo lote" disabled={!project} onPress={openCreate} />
           </>
         }
@@ -115,7 +144,11 @@ export default function BatchesAndImagesScreen() {
         <EmptyState
           icon={FileImage}
           title="Nenhum lote neste projeto"
-          description="Crie um lote, defina quantos avaliadores cada imagem recebe (N) e envie as lâminas."
+          description={
+            drive
+              ? 'Crie um lote com o link de uma pasta do seu Google Drive e defina quantos avaliadores cada imagem recebe (N).'
+              : 'Crie um lote, defina quantos avaliadores cada imagem recebe (N) e envie as lâminas.'
+          }
         />
       ) : (
         <Grid cols={{ base: 1, md: 2, lg: 3 }} gap={24}>
@@ -166,7 +199,31 @@ export default function BatchesAndImagesScreen() {
 
                 <View className="gap-2.5">
                   <Button label="Ver imagens" className="min-h-[44px] w-full" disabled={!count} onPress={() => router.push(`/gestor/lote/${b.id}`)} />
-                  <Button label="Adicionar lâminas" variant="outline" className="min-h-[44px] w-full" onPress={() => openUpload(b.id)} />
+                  {drive ? (
+                    <>
+                      <Button
+                        label="Sincronizar com o Drive"
+                        icon={RefreshCw}
+                        variant="outline"
+                        className="min-h-[44px] w-full"
+                        loading={syncing === b.id}
+                        disabled={!!syncing}
+                        onPress={() => sync(b.id, b.name)}
+                      />
+                      {b.driveFolderId ? (
+                        <Pressable
+                          onPress={() => Linking.openURL(driveFolderUrl(b.driveFolderId!))}
+                          accessibilityRole="link"
+                          className="flex-row items-center justify-center gap-1.5 py-1"
+                        >
+                          <ExternalLink size={13} color={colors.primary} />
+                          <Text className="font-sans-semibold text-[13px] text-primary">Abrir a pasta no Drive</Text>
+                        </Pressable>
+                      ) : null}
+                    </>
+                  ) : (
+                    <Button label="Adicionar lâminas" variant="outline" className="min-h-[44px] w-full" onPress={() => openUpload(b.id)} />
+                  )}
                 </View>
               </Card>
             );
@@ -182,7 +239,7 @@ export default function BatchesAndImagesScreen() {
         footer={
           <>
             <Button label="Cancelar" variant="neutral" onPress={() => setCreateOpen(false)} />
-            <Button label="Criar lote" onPress={submitBatch} loading={creatingBatch} disabled={!name.trim()} />
+            <Button label="Criar lote" onPress={submitBatch} loading={creatingBatch} disabled={!name.trim() || (drive && !folderLink.trim())} />
           </>
         }
       >
@@ -198,14 +255,70 @@ export default function BatchesAndImagesScreen() {
             Quantas análises independentes e cegas cada imagem precisa antes da validação (padrão 3).
           </Text>
         </View>
-        <TextField
-          label="Descrição"
-          optional="opcional"
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          placeholder="Contexto clínico, ampliação, coloração (ex.: 40x DAB)"
-        />
+        {drive ? (
+          <>
+            <TextField
+              label="Link da pasta do Google Drive"
+              value={folderLink}
+              onChangeText={setFolderLink}
+              autoCapitalize="none"
+              placeholder="https://drive.google.com/drive/folders/..."
+            />
+            <Callout tone="info" icon={FolderOpen} title="Antes de colar o link">
+              {'No Google Drive, clique com o botão direito na pasta > Compartilhar > Acesso geral: "Qualquer pessoa com o link" como Leitor. Copie o link e cole aqui.\n\nQuem tiver o link vê as imagens: use imagens anonimizadas e nomes de arquivo sem dados de pacientes. Os avaliadores veem só o código de cada imagem, não o nome do arquivo.'}
+            </Callout>
+          </>
+        ) : (
+          <TextField
+            label="Descrição"
+            optional="opcional"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            placeholder="Contexto clínico, ampliação, coloração (ex.: 40x DAB)"
+          />
+        )}
+      </Dialog>
+
+      <Dialog
+        visible={!!syncReport}
+        onClose={() => setSyncReport(null)}
+        title="Sincronização com o Drive"
+        subtitle={syncReport?.batch}
+        maxWidth={580}
+        footer={<Button label="Fechar" variant="neutral" onPress={() => setSyncReport(null)} />}
+      >
+        {syncReport ? (
+          <View className="gap-3">
+            <View className="flex-row gap-2.5">
+              <SummaryBox value={syncReport.report.imported.length} label="Novas" />
+              <SummaryBox value={syncReport.report.already} label="Já no lote" />
+              <SummaryBox value={syncReport.report.duplicates.length} label="Repetidas" />
+              <SummaryBox value={syncReport.report.rejected.length} label="Recusadas" />
+            </View>
+            {syncReport.report.imported.length ? (
+              <Text className="font-sans text-[12px] text-ink">Códigos gerados: {syncReport.report.imported.join(', ')}</Text>
+            ) : null}
+            {syncReport.report.duplicates.length ? (
+              <Text className="font-sans text-[12px] text-amber-800">
+                Mesmo conteúdo de outra imagem do projeto: {syncReport.report.duplicates.join(', ')}
+              </Text>
+            ) : null}
+            {syncReport.report.rejected.length ? (
+              <View className="gap-1 border-t border-line pt-2">
+                <Text className="font-sans-semibold text-[12px] text-danger">Não entraram:</Text>
+                {syncReport.report.rejected.map((r, i) => (
+                  <Text key={i} className="font-sans text-[12px] text-danger">
+                    • {r.name}: {r.reason}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {syncReport.report.ignored ? (
+              <Text className="font-sans text-[12px] text-ink-muted">{syncReport.report.ignored} subpasta(s) ignorada(s): só os arquivos da pasta entram.</Text>
+            ) : null}
+          </View>
+        ) : null}
       </Dialog>
 
       <Dialog

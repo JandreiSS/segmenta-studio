@@ -27,3 +27,9 @@ verify_jwt = false
 
 [functions.r2-confirm-upload]
 verify_jwt = false
+
+[functions.drive-sync]
+verify_jwt = false
+
+[functions.auth-signup]
+verify_jwt = false

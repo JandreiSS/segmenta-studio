@@ -513,6 +513,37 @@ export const addProjectMember = (projectId: string, profileId: string, role: Pro
     p_project_id: projectId, p_profile_id: profileId, p_role: roleToDb(role), p_device: deviceLabel(),
   });
 
+/** Convite pelo e-mail (contas de cadastro aberto não veem a lista de usuários). */
+export const addProjectMemberByEmail = (projectId: string, email: string, role: ProjectMember['role']) =>
+  rpc<{ ok: boolean; error?: string; already?: boolean }>('add_project_member_by_email', {
+    p_project_id: projectId, p_email: email.trim(), p_role: roleToDb(role), p_device: deviceLabel(),
+  });
+
+// --- Projetos com as imagens no Google Drive -----------------------------------------
+
+export const createDriveProject = (name: string, description: string, requestId: string) =>
+  rpc<{ ok: boolean; project_id: string; code: string; error?: string }>('create_drive_project', {
+    p_name: name, p_description: description, p_request_id: requestId,
+  });
+
+export const createDriveBatch = (projectId: string, name: string, folderId: string, n: number, requestId: string) =>
+  rpc<{ ok: boolean; batch_id?: string; code?: string; error?: string }>('create_drive_batch', {
+    p_project_id: projectId, p_name: name, p_folder_id: folderId, p_evaluators_per_image: n, p_request_id: requestId,
+  });
+
+export interface DriveSyncResult {
+  ok: boolean;
+  total: number;
+  imported: string[];
+  already: number;
+  duplicates: string[];
+  rejected: { name: string; reason: string }[];
+  ignored: number;
+}
+
+/** Traz para o lote as imagens novas da pasta do Drive (Edge Function drive-sync). */
+export const syncDriveBatch = (batchId: string) => invokeFunction<DriveSyncResult>('drive-sync', { batch_id: batchId, device: deviceLabel() });
+
 export const removeProjectMember = (projectId: string, profileId: string, role: ProjectMember['role']) =>
   rpc<{ ok: boolean; error?: string; suspended?: number }>('remove_project_member', {
     p_project_id: projectId, p_profile_id: profileId, p_role: roleToDb(role), p_device: deviceLabel(),
@@ -600,6 +631,10 @@ export const withdrawImage = (imageId: string, reason: string) =>
 /** Cadastro pelo admin: 'senha' devolve a senha provisória UMA vez; 'convite' manda o link por e-mail. */
 export const createUserAccount = (data: { name: string; email: string; institution?: string; roles: string[] }, modo: 'senha' | 'convite') =>
   invokeFunction<{ ok: boolean; user_id: string; invite_sent: boolean; temp_password?: string }>('admin-create-user', { ...data, modo });
+
+/** Cadastro aberto: a própria pessoa cria a conta (gestor, avaliador e validador dos projetos com Drive). */
+export const signUp = (data: { name: string; email: string; institution?: string; password: string; accept_terms: boolean }) =>
+  invokeFunction<{ ok: boolean; user_id: string }>('auth-signup', { ...data, device: deviceLabel() });
 
 export const resetUserPassword = (userId: string) =>
   invokeFunction<{ ok: boolean; temp_password: string }>('admin-reset-password', { user_id: userId });

@@ -44,7 +44,7 @@ export default function LoginScreen() {
 
   return (
     <AuthShell>
-      <AuthCard title="Entrar" subtitle="Use seu e-mail institucional.">
+      <AuthCard title="Entrar" subtitle="Use o e-mail da sua conta.">
         {error ? (
           <Callout tone="danger" icon={ShieldAlert} title="Falha na validação de acesso">
             {`${error}. Tentativas consecutivas bloqueiam o acesso por 15 minutos.`}
@@ -93,6 +93,11 @@ export default function LoginScreen() {
 
         <View className="mt-2 gap-3.5">
           <Button label="Continuar" size="lg" className="w-full" onPress={submit} loading={loading} />
+          <Pressable onPress={() => router.push('/cadastro')} accessibilityRole="link" hitSlop={8} className="items-center">
+            <Text className="font-sans text-[13px] text-ink-muted">
+              Não tem conta? <Text className="font-sans-semibold text-primary">Criar conta</Text>
+            </Text>
+          </Pressable>
         </View>
 
         {Platform.OS === 'web' ? (
