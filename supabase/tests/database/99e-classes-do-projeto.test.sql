@@ -24,7 +24,7 @@ select is(pg_temp.ultimo_log() -> 'detalhes' ->> 'destaque', 'true', 'com destaq
 select tests.como(tests.uid('02'));
 update public.labels set name = 'Positivo', color = '#aa0000' where project_id = tests.uid('a1') and key = 'reagente';
 select is(pg_temp.ultimo_log() ->> 'acao', 'CLASSE_ALTERADA', 'renomear entra no log como alteração');
-select is(pg_temp.ultimo_log() -> 'detalhes' -> 'antes', '{"name": "Reagente (DAB)", "color": "#8e4d2d", "symbol": "circulo"}'::jsonb,
+select is(pg_temp.ultimo_log() -> 'detalhes' -> 'antes', '{"name": "Classe 1", "color": "#3d6df2", "symbol": "circulo"}'::jsonb,
   'com o nome, a cor e o símbolo de antes');
 select is(pg_temp.ultimo_log() -> 'detalhes' -> 'depois', '{"name": "Positivo", "color": "#aa0000", "symbol": "circulo"}'::jsonb,
   'e os de depois');
@@ -48,7 +48,7 @@ select throws_ok($$insert into public.labels (project_id, key, name, color, symb
                   values (tests.uid('a1'), 'intrusa', 'Intrusa', '#000000', 'circulo')$$, '42501', null,
   'o avaliador não cria classes');
 select tests.como(tests.uid('01'));
-select is(pg_temp.classe('nao_reagente'), row('Não reagente (Hematoxilina)', '#0284c7', true)::text,
+select is(pg_temp.classe('nao_reagente'), row('Classe 2', '#f2a33a', true)::text,
   'o gestor de outro projeto não altera classes alheias');
 
 -- Classe desativada continua aparecendo para desenhar as marcações antigas.

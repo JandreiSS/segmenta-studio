@@ -19,7 +19,7 @@ const SYMBOLS: { value: LabelSymbol; label: string }[] = [
   { value: 'triangulo', label: 'Triângulo' },
   { value: 'losango', label: 'Losango' },
 ];
-const PALETTE = ['#8e4d2d', '#0284c7', '#22aa55', '#be123c', '#7c3aed', '#d97706', '#0f766e', '#db2777', '#475569', '#1d4ed8'];
+const PALETTE = ['#3d6df2', '#f2a33a', '#14b8a6', '#e0457b', '#8b5cf6', '#22aa55', '#0ea5e9', '#be123c', '#a16207', '#475569'];
 
 interface Draft {
   key: string | null; // null = classe nova

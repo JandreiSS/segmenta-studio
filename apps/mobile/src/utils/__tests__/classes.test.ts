@@ -48,7 +48,7 @@ it('o CSV tem uma coluna por classe e nenhuma de índice', () => {
     { imageCode: 'LT01-0001', evaluatorCode: 'A', counts: { mitose: 2, reagente: 1 }, status: 'finalizada', lastSavedAt: 'x', observation: '' },
   ]);
   const [cabecalho, linha] = csv.split('\n');
-  expect(cabecalho).toBe('Lote;Codigo_Imagem;Avaliador_Anonimizado;Reagente (DAB);Não reagente (Hematoxilina);Mitose;Antiga;Total;Status;Data_Hora;Observacoes');
+  expect(cabecalho).toBe('Lote;Codigo_Imagem;Avaliador_Anonimizado;Classe 1;Classe 2;Mitose;Antiga;Total;Status;Data_Hora;Observacoes');
   expect(linha.split(';').slice(3, 8)).toEqual(['1', '0', '2', '0', '3']);
   expect(csv).not.toMatch(/ki67|Ki-67|Indice/i);
 });

@@ -14,10 +14,14 @@ export interface ProjectLabel {
   sortOrder: number;
 }
 
-/** As duas classes com que todo projeto nasce (mesmas do banco: seed_project_labels). */
+/**
+ * As duas classes com que todo projeto nasce (mesmas do banco: seed_project_labels).
+ * Nomes neutros e cores da paleta do app (azul vivo e âmbar, que aparecem sobre imagens
+ * claras e escuras). As chaves internas ficaram as antigas, para compatibilidade.
+ */
 export const DEFAULT_LABELS: ProjectLabel[] = [
-  { key: 'reagente', name: 'Reagente (DAB)', color: '#8e4d2d', symbol: 'circulo', isActive: true, sortOrder: 1 },
-  { key: 'nao_reagente', name: 'Não reagente (Hematoxilina)', color: '#0284c7', symbol: 'anel', isActive: true, sortOrder: 2 },
+  { key: 'reagente', name: 'Classe 1', color: '#3d6df2', symbol: 'circulo', isActive: true, sortOrder: 1 },
+  { key: 'nao_reagente', name: 'Classe 2', color: '#f2a33a', symbol: 'anel', isActive: true, sortOrder: 2 },
 ];
 
 /** Limite do banco (guard_label_limit). */
