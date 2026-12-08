@@ -74,7 +74,7 @@ export default function AssignmentScreen() {
     <Screen maxWidth={1024}>
       <PageHeader
         title="Atribuição"
-        description="Distribua lotes ou lâminas aos avaliadores independentes, respeitando o protocolo cego."
+        description="Distribua lotes ou imagens aos avaliadores independentes, respeitando o protocolo cego."
         actions={<ProjectPicker />}
       />
 
@@ -90,7 +90,7 @@ export default function AssignmentScreen() {
               }}
               options={[
                 { value: 'batch', label: 'Todo o lote' },
-                { value: 'image', label: 'Lâmina específica' },
+                { value: 'image', label: 'Imagem específica' },
               ]}
             />
           </View>
@@ -119,7 +119,7 @@ export default function AssignmentScreen() {
           />
         ) : (
           <Select
-            label="Lâmina"
+            label="Imagem"
             value={image?.id ?? null}
             onChange={(v) => {
               setImageId(v);

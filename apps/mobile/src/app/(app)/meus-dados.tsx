@@ -46,7 +46,7 @@ export default function MyDataScreen() {
             do que outras pessoas fizeram sobre você (sem os dados delas).
           </Text>
           <Callout tone="info" icon={ShieldCheck}>
-            Ele não traz dados de outras pessoas nem as imagens das lâminas. Cada exportação fica registrada no log de auditoria.
+            Ele não traz dados de outras pessoas nem as imagens anotadas. Cada exportação fica registrada no log de auditoria.
           </Callout>
           <View className="flex-row justify-end">
             <Button label="Baixar meus dados" icon={Download} onPress={submit} loading={pending} />

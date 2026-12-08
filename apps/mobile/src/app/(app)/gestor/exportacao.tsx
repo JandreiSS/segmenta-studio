@@ -162,7 +162,7 @@ export default function AnalysesExportScreen() {
               setSearch(v);
               setPage(1);
             }}
-            placeholder="Lâmina ou análise"
+            placeholder="Imagem ou análise"
           />
         </View>
         <ProjectPicker />
@@ -209,7 +209,7 @@ export default function AnalysesExportScreen() {
         columns={[
           {
             key: 'img',
-            title: 'Lâmina',
+            title: 'Imagem',
             width: 140,
             render: (r) => (
               <View className="gap-0.5">

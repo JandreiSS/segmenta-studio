@@ -206,7 +206,7 @@ export default function BatchImagesScreen() {
           </>
         }
       >
-        <TextField label="Motivo" value={reason} onChangeText={setReason} multiline placeholder="Ex.: imagem fora de foco, lâmina errada" />
+        <TextField label="Motivo" value={reason} onChangeText={setReason} multiline placeholder="Ex.: imagem fora de foco, arquivo errado" />
         <Callout tone="warning" icon={Archive} title="Nada é apagado">
           A imagem sai do estudo e não recebe mais atribuições. Se ela já foi atribuída, as análises pendentes são canceladas e
           somem da fila dos avaliadores. Só dá para retirar enquanto ninguém começou a analisar.

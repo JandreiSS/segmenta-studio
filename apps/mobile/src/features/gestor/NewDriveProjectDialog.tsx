@@ -48,17 +48,17 @@ export function NewDriveProjectDialog({ visible, onClose }: { visible: boolean; 
         </>
       }
     >
-      <TextField label="Nome do projeto" value={name} onChangeText={setName} placeholder="Ex.: Ki-67 em tumores de mama" />
+      <TextField label="Nome do projeto" value={name} onChangeText={setName} placeholder="Ex.: Contagem de objetos em imagens de campo" />
       <TextField
         label="Descrição"
         optional="opcional"
         value={description}
         onChangeText={setDescription}
         multiline
-        placeholder="Objetivo, coloração, ampliação"
+        placeholder="Objetivo, critérios de marcação, origem das imagens"
       />
       <Callout tone="info" icon={FolderOpen} title="Como funciona">
-        {'1. Crie o projeto.\n2. Em Lotes, cole o link de uma pasta do Google Drive com as imagens (JPG ou PNG), compartilhada como "Qualquer pessoa com o link".\n3. Em Equipe, convide avaliadores e validadores pelo e-mail da conta deles no Segmenta.\n4. Em Atribuição, distribua as imagens.'}
+        {'1. Crie o projeto.\n2. Em Lotes, cole o link de uma pasta do Google Drive com as imagens (JPG ou PNG), compartilhada como "Qualquer pessoa com o link".\n3. Em Equipe, convide avaliadores e validadores pelo e-mail da conta deles no Segmenta.\n4. Em Atribuição, distribua as imagens.\n\nAs imagens ficam no seu Drive como estão, com os metadados (data, aparelho, GPS). Se forem de saúde ou tiverem dados pessoais, remova os metadados antes de colocá-las na pasta.'}
       </Callout>
     </Dialog>
   );

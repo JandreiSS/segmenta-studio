@@ -91,7 +91,7 @@ export default function LocalProjectsScreen() {
         visible={open}
         onClose={() => setOpen(false)}
         title="Novo projeto"
-        subtitle="O projeto começa com as classes Reagente e Não reagente; você pode mudar depois."
+        subtitle="O projeto começa com duas classes padrão; você pode renomear, trocar ou criar outras depois."
         footer={
           <>
             <Button label="Cancelar" variant="neutral" onPress={() => setOpen(false)} />

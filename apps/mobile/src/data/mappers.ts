@@ -58,6 +58,7 @@ export function toProject(p: DbProject, users: User[], batchCount: number): Proj
     createdAt: p.created_at,
     status: p.status,
     storage: p.storage === 'drive' ? 'drive' : 'r2',
+    keepMetadata: p.keep_metadata === true,
   };
 }
 

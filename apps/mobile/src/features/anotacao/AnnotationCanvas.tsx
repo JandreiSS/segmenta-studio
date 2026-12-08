@@ -429,7 +429,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
         measure();
       }}
       className={`flex-1 overflow-hidden ${darkBackground ? 'bg-slate-900' : 'bg-slate-100'} web:cursor-crosshair`}
-      accessibilityLabel={`Lâmina em anotação. ${marks.length} marcações.`}
+      accessibilityLabel={`Imagem em anotação. ${marks.length} marcações.`}
       {...responder.panHandlers}
     >
       {size.w > 0 ? (

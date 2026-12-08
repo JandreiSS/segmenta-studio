@@ -158,6 +158,7 @@ export default function UsersScreen() {
                 <IconButton
                   icon={Pencil}
                   label={`Editar papéis de ${u.name}`}
+                  tooltip="Editar papéis"
                   color={colors.primary}
                   onPress={() => {
                     setEditing(u);
@@ -165,17 +166,17 @@ export default function UsersScreen() {
                   }}
                 />
                 {u.id !== me?.id && u.isActive ? (
-                  <IconButton icon={KeyRound} label={`Gerar nova senha para ${u.name}`} color={colors.primary} onPress={() => setResetting(u)} />
+                  <IconButton icon={KeyRound} label={`Gerar nova senha para ${u.name}`} tooltip="Gerar nova senha" color={colors.primary} onPress={() => setResetting(u)} />
                 ) : null}
                 {u.id !== me?.id ? (
                   u.isActive ? (
-                    <IconButton icon={UserX} label={`Desativar ${u.name}`} color={colors.danger} onPress={() => toggleActive(u)} />
+                    <IconButton icon={UserX} label={`Desativar ${u.name}`} tooltip="Desativar usuário" color={colors.danger} onPress={() => toggleActive(u)} />
                   ) : (
-                    <IconButton icon={RotateCcw} label={`Reativar ${u.name}`} color={colors.primary} onPress={() => toggleActive(u)} />
+                    <IconButton icon={RotateCcw} label={`Reativar ${u.name}`} tooltip="Reativar usuário" color={colors.primary} onPress={() => toggleActive(u)} />
                   )
                 ) : null}
                 {u.id !== me?.id && !u.roles.includes('Admin') ? (
-                  <IconButton icon={Trash2} label={`Excluir ${u.name}`} color={colors.danger} onPress={() => setDeleting(u)} />
+                  <IconButton icon={Trash2} label={`Excluir ${u.name}`} tooltip="Excluir usuário" color={colors.danger} onPress={() => setDeleting(u)} />
                 ) : null}
               </View>
             ),

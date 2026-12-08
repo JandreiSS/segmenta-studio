@@ -52,6 +52,8 @@ export interface DbProject {
   status: DbProjectStatus;
   /** 'r2' (bucket do Segmenta) ou 'drive' (pasta pública do Google Drive do gestor). */
   storage: string;
+  /** Mantém os metadados das imagens enviadas (escolhido na criação; não muda). */
+  keep_metadata: boolean;
   request_id: string | null;
   created_by: string | null;
   created_at: string;

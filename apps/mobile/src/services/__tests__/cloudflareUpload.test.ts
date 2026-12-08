@@ -66,6 +66,16 @@ it('pede URL de quarentena, envia o arquivo já higienizado e confirma no servid
   expect(report).toMatchObject({ uploaded: 1, uploadedCodes: ['LT01-0001'], sanitized: 1 });
 });
 
+it('projeto que mantém os metadados: o arquivo vai como está, sem higienizar', async () => {
+  responder({ ok: true, status: 'uploaded', image_id: 'img-1', image_version_id: 'ver-1', code: 'LT01-0001' });
+  const report = await uploadImagesToBatch([ASSET], { batchId: 'lote-1', keepMetadata: true });
+  expect(mockInvoke).toHaveBeenNthCalledWith(1, 'r2-upload-url', expect.objectContaining({
+    sha256: createHash('sha256').update(SUJO).digest('hex'), size_bytes: SUJO.byteLength,
+  }));
+  expect(Buffer.from(mockFetch.mock.calls[0][1].body)).toEqual(Buffer.from(SUJO));
+  expect(report).toMatchObject({ uploaded: 1, sanitized: 0 });
+});
+
 it('não chama mais o register_image (o app não registra a imagem sozinho)', async () => {
   responder({ ok: true, status: 'uploaded', image_id: 'img-1', image_version_id: 'ver-1', code: 'LT01-0001' });
   await uploadImagesToBatch([ASSET], { batchId: 'lote-1' });

@@ -5,7 +5,8 @@
 //   1. confere que quem pede é o gestor do lote e que a chave é a quarentena desse lote;
 //   2. baixa o arquivo (até 50 MB; acima disso para de ler);
 //   3. confere o SHA-256, o formato pelos bytes, as dimensões e a ausência de metadados
-//      de texto (EXIF, XMP, IPTC...), com a mesma regra do app (_shared/imageInspect.ts);
+//      de texto (EXIF, XMP, IPTC...), com a mesma regra do app (_shared/imageInspect.ts),
+//      exceto nos projetos criados para manter os metadados (projects.keep_metadata);
 //   4. recusado: apaga da quarentena e registra a recusa no log;
 //   5. aceito: grava em projects/ (com checksum), registra a imagem e limpa a quarentena.
 // Nada em projects/ é apagado aqui: a chave vem do hash e pode ser de outra imagem já
@@ -61,7 +62,7 @@ export const handler = handle(async (req) => {
     throw e;
   }
   if (inspection.mime !== mime) return reject('O conteúdo do arquivo não é do formato declarado.');
-  if (inspection.metadados.length) {
+  if (inspection.metadados.length && !batch.keep_metadata) {
     return reject(`O arquivo ainda tem metadados de texto (${inspection.metadados.join(', ')}). Envie pelo app, que remove esses dados.`);
   }
 

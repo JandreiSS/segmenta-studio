@@ -30,7 +30,7 @@ export default function ValidationQueue() {
       <PageHeader
         title="Fila de validação"
         badge={`${pendingCount} aguardando`}
-        description="Lâminas com todas as análises finalizadas, prontas para o consenso."
+        description="Imagens com todas as análises finalizadas, prontas para o consenso."
       />
 
       <View className="max-w-[480px]">
@@ -39,15 +39,15 @@ export default function ValidationQueue() {
           icon={Search}
           value={search}
           onChangeText={setSearch}
-          placeholder="Código da lâmina (ex.: LT01-0044)"
+          placeholder="Código da imagem (ex.: LT01-0044)"
         />
       </View>
 
       {shown.length === 0 ? (
         <EmptyState
           icon={ShieldCheck}
-          title="Nenhuma lâmina pronta para validação no momento"
-          description="As lâminas entram nesta fila quando todos os avaliadores independentes finalizam suas análises."
+          title="Nenhuma imagem pronta para validação no momento"
+          description="As imagens entram nesta fila quando todos os avaliadores independentes finalizam suas análises."
         />
       ) : (
         <Grid cols={{ base: 1, md: 2 }} gap={20}>

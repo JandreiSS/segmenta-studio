@@ -345,7 +345,7 @@ export default function ComparisonScreen() {
               multiline
               value={justification}
               onChangeText={setJustification}
-              placeholder="Justificativa sobre concordância, hotspot e critérios de exclusão..."
+              placeholder="Justificativa sobre concordância e critérios de exclusão..."
             />
 
             <View className="gap-1.5 rounded-[12px] bg-surface-subtle p-4">

@@ -53,7 +53,7 @@ export default function EvaluatorHome() {
     <Screen maxWidth={1160}>
       <PageHeader
         title="Minha fila"
-        description="Lâminas atribuídas a você. Cada análise fica isolada até a comparação."
+        description="Imagens atribuídas a você. Cada análise fica isolada até a comparação."
       />
 
       <View className="flex-row flex-wrap items-center justify-between gap-4">
@@ -82,7 +82,7 @@ export default function EvaluatorHome() {
       {shown.length === 0 ? (
         <EmptyState
           icon={Layers}
-          title={tab === 'pendentes' ? 'Nenhuma lâmina pendente no momento' : 'Nenhuma lâmina avaliada ainda'}
+          title={tab === 'pendentes' ? 'Nenhuma imagem pendente no momento' : 'Nenhuma imagem avaliada ainda'}
           description={
             tab === 'pendentes'
               ? 'Você concluiu todas as análises atribuídas. Novos lotes aparecerão aqui quando atribuídos pelo gestor.'

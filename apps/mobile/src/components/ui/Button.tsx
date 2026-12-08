@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text } from 'react-native';
+import { type ElementRef, type ReactNode, useEffect, useRef } from 'react';
+import { ActivityIndicator, Platform, Pressable, Text } from 'react-native';
 
 import { colors } from '@/theme/colors';
 
@@ -105,18 +105,30 @@ export function IconButton({
   disabled,
   size = 18,
   className = '',
+  tooltip,
 }: {
   icon: LucideIcon;
   onPress?: () => void;
   label: string;
+  /** Texto que aparece ao passar o mouse (web). Padrão: o próprio label. */
+  tooltip?: string;
   color?: string;
   active?: boolean;
   disabled?: boolean;
   size?: number;
   className?: string;
 }) {
+  // Na web o Pressable vira um elemento do DOM: o atributo title mostra o nome da ação no hover.
+  const ref = useRef<ElementRef<typeof Pressable>>(null);
+  const hint = tooltip ?? label;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = ref.current as unknown as { setAttribute?: (k: string, v: string) => void } | null;
+    el?.setAttribute?.('title', hint);
+  }, [hint]);
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"

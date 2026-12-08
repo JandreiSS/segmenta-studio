@@ -29,6 +29,8 @@ export default function BatchesAndImagesScreen() {
   const syncDriveBatch = useAppStore((s) => s.syncDriveBatch);
   // Projeto do Google Drive: o lote é uma pasta pública do Drive do gestor.
   const drive = project?.storage === 'drive';
+  // Escolha feita na criação do projeto: manter ou remover os metadados das imagens.
+  const keepMetadata = project?.keepMetadata === true;
   const [folderLink, setFolderLink] = useState('');
   const [syncing, setSyncing] = useState<string | null>(null);
   const [syncReport, setSyncReport] = useState<{ batch: string; report: DriveSyncResult } | null>(null);
@@ -147,7 +149,7 @@ export default function BatchesAndImagesScreen() {
           description={
             drive
               ? 'Crie um lote com o link de uma pasta do seu Google Drive e defina quantos avaliadores cada imagem recebe (N).'
-              : 'Crie um lote, defina quantos avaliadores cada imagem recebe (N) e envie as lâminas.'
+              : 'Crie um lote, defina quantos avaliadores cada imagem recebe (N) e envie as imagens.'
           }
         />
       ) : (
@@ -222,7 +224,7 @@ export default function BatchesAndImagesScreen() {
                       ) : null}
                     </>
                   ) : (
-                    <Button label="Adicionar lâminas" variant="outline" className="min-h-[44px] w-full" onPress={() => openUpload(b.id)} />
+                    <Button label="Adicionar imagens" variant="outline" className="min-h-[44px] w-full" onPress={() => openUpload(b.id)} />
                   )}
                 </View>
               </Card>
@@ -243,7 +245,7 @@ export default function BatchesAndImagesScreen() {
           </>
         }
       >
-        <TextField label="Nome do lote" value={name} onChangeText={setName} placeholder="Lote #845 - Biópsias gástricas Ki-67" />
+        <TextField label="Nome do lote" value={name} onChangeText={setName} placeholder="Ex.: Lote 1 - Coleta de março" />
         <View className="gap-1.5">
           <TextField
             label="Avaliadores por imagem (N)"
@@ -265,7 +267,7 @@ export default function BatchesAndImagesScreen() {
               placeholder="https://drive.google.com/drive/folders/..."
             />
             <Callout tone="info" icon={FolderOpen} title="Antes de colar o link">
-              {'No Google Drive, clique com o botão direito na pasta > Compartilhar > Acesso geral: "Qualquer pessoa com o link" como Leitor. Copie o link e cole aqui.\n\nQuem tiver o link vê as imagens: use imagens anonimizadas e nomes de arquivo sem dados de pacientes. Os avaliadores veem só o código de cada imagem, não o nome do arquivo.'}
+              {'No Google Drive, clique com o botão direito na pasta > Compartilhar > Acesso geral: "Qualquer pessoa com o link" como Leitor. Copie o link e cole aqui.\n\nQuem tiver o link vê as imagens: use imagens anonimizadas e nomes de arquivo sem dados pessoais. Os avaliadores veem só o código de cada imagem, não o nome do arquivo.'}
             </Callout>
           </>
         ) : (
@@ -275,7 +277,7 @@ export default function BatchesAndImagesScreen() {
             value={description}
             onChangeText={setDescription}
             multiline
-            placeholder="Contexto clínico, ampliação, coloração (ex.: 40x DAB)"
+            placeholder="Contexto, origem e condições de captura das imagens"
           />
         )}
       </Dialog>
@@ -360,13 +362,15 @@ export default function BatchesAndImagesScreen() {
             <Text className="font-sans-bold text-[14px] text-primary">Selecionar arquivos</Text>
           </View>
           <Text className="text-center font-sans text-[12px] text-ink-muted">
-            Metadados de texto (EXIF, XMP, IPTC e TIFF) são removidos automaticamente antes do envio.
+            {keepMetadata
+              ? 'Este projeto mantém os metadados das imagens (EXIF, XMP, IPTC e TIFF): os arquivos vão como estão.'
+              : 'Metadados de texto (EXIF, XMP, IPTC e TIFF) são removidos automaticamente antes do envio.'}
           </Text>
         </Pressable>
 
         {progress ? <Text className="font-sans text-[13px] text-ink-muted">{progress}</Text> : null}
 
-        {withMetadata.length ? (
+        {withMetadata.length && !keepMetadata ? (
           <Callout tone="warning" icon={AlertTriangle} title={`${withMetadata.length} arquivo(s) com metadados de texto (serão higienizados)`}>
             <View className="gap-1">
               {withMetadata.map((r) => (

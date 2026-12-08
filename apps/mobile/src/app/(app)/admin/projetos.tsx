@@ -1,11 +1,11 @@
 import { Folder } from 'lucide-react-native';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Card, PageHeader, StatusDot } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
-import { TextField } from '@/components/ui/Field';
+import { Segmented, TextField } from '@/components/ui/Field';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { useAppStore } from '@/state/appStore';
@@ -18,6 +18,7 @@ const STATUS_LABEL: Record<Project['status'], string> = { ativo: 'Ativo', pausad
 const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as Project['status'][]).map((value) => ({ value, label: STATUS_LABEL[value] }));
 
 export default function ProjectsScreen() {
+  const wide = useWindowDimensions().width >= 900;
   const projects = useAppStore((s) => s.projects);
   const users = useAppStore((s) => s.users);
   const batches = useAppStore((s) => s.batches);
@@ -28,6 +29,7 @@ export default function ProjectsScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [managerId, setManagerId] = useState<string | null>(null);
+  const [metadata, setMetadata] = useState<'remover' | 'manter'>('remover');
   const [requestId, setRequestId] = useState(newRequestId);
   const [editing, setEditing] = useState<Project | null>(null);
   const [editName, setEditName] = useState('');
@@ -75,7 +77,7 @@ export default function ProjectsScreen() {
 
   const { submit, pending } = useSubmitOnce(async () => {
     if (!chosen) return;
-    const result = await createProject(name, description, chosen, requestId);
+    const result = await createProject(name, description, chosen, requestId, metadata === 'manter');
     if (!result.ok) {
       showToast(result.error);
       return;
@@ -84,6 +86,7 @@ export default function ProjectsScreen() {
     setOpen(false);
     setName('');
     setDescription('');
+    setMetadata('remover');
   });
 
   return (
@@ -99,8 +102,8 @@ export default function ProjectsScreen() {
           const manager = users.find((u) => u.id === p.managerId);
           const batchCount = batches.filter((b) => b.projectId === p.id).length;
           return (
-            <Card key={p.id} className="flex-row flex-wrap items-center justify-between gap-x-10 gap-y-5 px-7 py-6">
-              <View className="min-w-[240px] flex-1 flex-row items-center gap-4">
+            <Card key={p.id} className={wide ? 'flex-row items-center gap-6 px-7 py-6' : 'gap-5 px-5 py-5'}>
+              <View className="min-w-0 flex-1 flex-row items-center gap-4">
                 <View className="h-10 w-10 items-center justify-center">
                   <Folder size={22} color={colors.primary} />
                 </View>
@@ -113,27 +116,33 @@ export default function ProjectsScreen() {
                 </View>
               </View>
 
-              <View className="min-w-[220px] gap-1">
+              <View className={wide ? 'w-[200px] shrink-0 gap-1' : 'gap-1'}>
                 <Text className="font-sans-semibold text-[12px] text-ink-muted">Gestor</Text>
                 <Text numberOfLines={1} className="font-sans-semibold text-[14px] text-ink">
                   {manager?.email ?? p.managerName}
                 </Text>
               </View>
 
-              <View className="min-w-[48px] gap-1">
-                <Text className="font-sans-semibold text-[12px] text-ink-muted">Lotes</Text>
-                <Text className="font-sans-semibold text-[14px] text-ink">{batchCount}</Text>
-              </View>
+              <View className={wide ? 'flex-row items-center gap-6' : 'flex-row flex-wrap items-center gap-x-8 gap-y-4'}>
+                <View className={wide ? 'w-[48px] shrink-0 gap-1' : 'gap-1'}>
+                  <Text className="font-sans-semibold text-[12px] text-ink-muted">Lotes</Text>
+                  <Text className="font-sans-semibold text-[14px] text-ink">{batchCount}</Text>
+                </View>
 
-              <View className="min-w-[92px] gap-1">
-                <Text className="font-sans-semibold text-[12px] text-ink-muted">Criado em</Text>
-                <Text className="font-sans-semibold text-[14px] text-ink">
-                  {new Date(p.createdAt).toLocaleDateString('pt-BR')}
-                </Text>
-              </View>
+                <View className={wide ? 'w-[92px] shrink-0 gap-1' : 'gap-1'}>
+                  <Text className="font-sans-semibold text-[12px] text-ink-muted">Criado em</Text>
+                  <Text className="font-sans-semibold text-[14px] text-ink">
+                    {new Date(p.createdAt).toLocaleDateString('pt-BR')}
+                  </Text>
+                </View>
 
-              <StatusDot label={STATUS_LABEL[p.status]} active={p.status === 'ativo'} />
-              <Button label="Editar" variant="outline" size="sm" onPress={() => openEdit(p)} />
+                <View className={wide ? 'w-[96px] shrink-0' : undefined}>
+                  <StatusDot label={STATUS_LABEL[p.status]} active={p.status === 'ativo'} />
+                </View>
+                <View className={wide ? 'w-[72px] shrink-0 items-end' : 'ml-auto'}>
+                  <Button label="Editar" variant="outline" size="sm" onPress={() => openEdit(p)} />
+                </View>
+              </View>
             </Card>
           );
         })}
@@ -155,7 +164,7 @@ export default function ProjectsScreen() {
           label="Nome do projeto"
           value={name}
           onChangeText={setName}
-          placeholder="Ex.: Estudo de marcadores em biópsias de mama"
+          placeholder="Ex.: Contagem de objetos em imagens de campo"
         />
         <TextField
           label="Descrição e protocolo"
@@ -163,7 +172,7 @@ export default function ProjectsScreen() {
           value={description}
           onChangeText={setDescription}
           multiline
-          placeholder="Objetivos, amostragem, critérios de hotspot"
+          placeholder="Objetivos, amostragem e critérios de marcação"
         />
         <View className="gap-1.5">
           <Select
@@ -176,13 +185,30 @@ export default function ProjectsScreen() {
             Só gestores ativos. O gestor não avalia o próprio projeto.
           </Text>
         </View>
+        <View className="gap-1.5">
+          <Text className="font-sans-semibold text-[13px] text-ink">Metadados das imagens</Text>
+          <Segmented
+            value={metadata}
+            onChange={setMetadata}
+            options={[
+              { value: 'remover', label: 'Remover' },
+              { value: 'manter', label: 'Manter' },
+            ]}
+          />
+          <Text className="font-sans text-[13px] leading-[19.5px] text-ink-muted">
+            {metadata === 'remover'
+              ? 'O app tira EXIF, XMP, IPTC e textos do TIFF (data, aparelho, GPS, autor) antes do envio. Recomendado para imagens de saúde ou com dados pessoais.'
+              : 'As imagens vão com os metadados originais (data, aparelho, GPS, autor). Use quando eles fazem parte do dado e não identificam pessoas.'}{' '}
+            A escolha não muda depois que o projeto é criado.
+          </Text>
+        </View>
       </Dialog>
 
       <Dialog
         visible={!!editing}
         onClose={() => setEditing(null)}
         title="Editar projeto"
-        subtitle={editing ? `${editing.code} · o código não muda.` : undefined}
+        subtitle={editing ? `${editing.code} · o código não muda. Metadados das imagens: ${editing.keepMetadata ? 'mantidos' : 'removidos'}.` : undefined}
         footer={
           <>
             <Button label="Cancelar" variant="neutral" onPress={() => setEditing(null)} />

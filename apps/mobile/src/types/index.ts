@@ -181,4 +181,6 @@ export interface Project {
   status: 'ativo' | 'concluido' | 'pausado';
   /** Onde ficam as imagens: bucket do Segmenta (r2) ou pasta pública do Google Drive do gestor. */
   storage?: 'r2' | 'drive';
+  /** Mantém os metadados (EXIF, XMP...) das imagens enviadas; escolhido na criação do projeto. */
+  keepMetadata?: boolean;
 }

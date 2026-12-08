@@ -403,7 +403,7 @@ export const adminUpdateUser = (userId: string, patch: { roles?: string[]; isAct
     p_is_active: patch.isActive ?? null,
   });
 
-export async function createProject(name: string, description: string, managerId: string, requestId: string) {
+export async function createProject(name: string, description: string, managerId: string, requestId: string, keepMetadata = false) {
   const abbr = name
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -411,7 +411,7 @@ export async function createProject(name: string, description: string, managerId
     .replace(/[^A-Z0-9]+/g, '')
     .slice(0, 8) || 'ESTUDO';
   const code = `${abbr}-${new Date().getFullYear()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-  const { error } = await supabase.from('projects').upsert({ code, name, description, manager_id: managerId, request_id: requestId }, ONCE);
+  const { error } = await supabase.from('projects').upsert({ code, name, description, manager_id: managerId, request_id: requestId, keep_metadata: keepMetadata }, ONCE);
   if (error) throw new ApiError(error.message, error.code);
 }
 

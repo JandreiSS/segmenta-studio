@@ -158,7 +158,7 @@ interface AppState {
   changeMyPassword: (current: string, next: string) => Promise<Result<{ role: UserRole }>>;
   toggleUserActive: (userId: string) => Promise<Result>;
   updateUserRoles: (userId: string, roles: UserRole[]) => Promise<Result>;
-  createProject: (name: string, description: string, managerId: string, requestId: string) => Promise<Result>;
+  createProject: (name: string, description: string, managerId: string, requestId: string, keepMetadata?: boolean) => Promise<Result>;
   /** R-25: o admin edita o projeto e troca o gestor. */
   updateProject: (projectId: string, patch: repo.ProjectPatch) => Promise<Result>;
   /** R-27: equipe do projeto (gestor). */
@@ -429,8 +429,11 @@ export const useAppStore = create<AppState>()((set, get) => {
     uploadImages: async (batchId, assets, onProgress) => {
       // R2 (quarentena) + r2-confirm-upload. A pré-anotação por cor (só Ki-67) saiu:
       // agora é o "pré-marcar por exemplo", feito pelo avaliador na tela de anotação.
+      const batch = get().batches.find((b) => b.id === batchId);
+      const project = get().projects.find((p) => p.id === batch?.projectId);
       const report = await uploadImagesToBatch(assets, {
         batchId,
+        keepMetadata: project?.keepMetadata === true,
         onProgress: (done, total, name) => onProgress?.(`Enviado ${done} de ${total}: ${name}`),
       });
       await get().refresh();
@@ -523,13 +526,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       return remote(() => repo.adminUpdateUser(userId, { roles: toDbRoles(roles) }));
     },
-    createProject: async (name, description, managerId, requestId) => {
+    createProject: async (name, description, managerId, requestId, keepMetadata = false) => {
       if (!name.trim()) return { ok: false, error: 'O nome do projeto é obrigatório.' };
       const manager = get().users.find((u) => u.id === managerId);
       if (!manager || !manager.isActive || !manager.roles.includes('Gestor')) {
         return { ok: false, error: 'O gestor designado precisa estar ativo e ter o papel Gestor.' };
       }
-      return remote(() => repo.createProject(name.trim(), description.trim(), managerId, requestId));
+      return remote(() => repo.createProject(name.trim(), description.trim(), managerId, requestId, keepMetadata));
     },
     addProjectMember: async (projectId, profileId, role) => {
       return remote(async () => {

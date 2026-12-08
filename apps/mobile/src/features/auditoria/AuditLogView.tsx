@@ -79,11 +79,11 @@ export function AuditLogView({ logs, users, images }: { logs: AuditLog[]; users:
           ]}
         />
         <Select
-          label="Lâmina"
+          label="Imagem"
           value={imageId}
           onChange={reset(setImageId)}
           options={[
-            { value: 'all', label: 'Todas as lâminas' },
+            { value: 'all', label: 'Todas as imagens' },
             ...images.map((i) => ({ value: i.id, label: i.code, description: i.organ })),
           ]}
         />

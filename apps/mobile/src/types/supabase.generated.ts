@@ -431,14 +431,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "code": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"manager_id": string,"name": string,"request_id": string | null,"status": Database["public"]['Enums']["project_status"],"storage": string,"updated_at": string
+                    "code": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"keep_metadata": boolean,"manager_id": string,"name": string,"request_id": string | null,"status": Database["public"]['Enums']["project_status"],"storage": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"manager_id": string,"name": string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"storage"?: string,"updated_at"?: string
+                    "code": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"keep_metadata"?: boolean,"manager_id": string,"name": string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"storage"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"manager_id"?: string,"name"?: string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"storage"?: string,"updated_at"?: string
+                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"keep_metadata"?: boolean,"manager_id"?: string,"name"?: string,"request_id"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"storage"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {

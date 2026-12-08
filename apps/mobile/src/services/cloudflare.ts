@@ -88,6 +88,8 @@ export interface UploadOptions {
   batchId: string;
   organ?: string;
   opticalMagnification?: string;
+  /** O projeto mantém os metadados das imagens (projects.keep_metadata): o arquivo vai como está. */
+  keepMetadata?: boolean;
   /** Depois do registro no banco: usado para calcular e gravar a pré-anotação (D10). */
   onRegistered?: (imageVersionId: string, bytes: Uint8Array<ArrayBuffer>, mimeType: string) => Promise<void>;
   /** Chamado após cada arquivo, para a barra de progresso. */
@@ -149,8 +151,11 @@ async function uploadOne(asset: DocumentPickerAsset, options: UploadOptions): Pr
   }
 
   const original = await readAssetBytes(asset);
-  const image = sanitizeImage(original); // lança ImageFormatError se não for JPG/PNG/TIFF válido
-  const hadMetadata = image.removed.length > 0;
+  // Lança ImageFormatError se não for JPG/PNG/TIFF válido.
+  const image = options.keepMetadata
+    ? { ...inspectImage(original), bytes: original as Uint8Array<ArrayBuffer> }
+    : sanitizeImage(original);
+  const hadMetadata = 'removed' in image && image.removed.length > 0;
   if (image.bytes.byteLength > maxBytes) {
     return { status: 'rejected', reason: `Arquivo acima de ${env.uploadMaxMb} MB.`, hadMetadata };
   }

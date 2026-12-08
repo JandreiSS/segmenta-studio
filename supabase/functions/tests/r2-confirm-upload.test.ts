@@ -16,15 +16,15 @@ const SHA = await hex(LIMPO);
 const quarentena = (sha = SHA, ext = 'png') => `quarantine/proj-1/lote-1/${sha}.${ext}`;
 const FINAL = `projects/proj-1/batches/lote-1/${SHA}.png`;
 
-const lote = (managerId = USUARIO.id, status = 'ativo') => ({
-  id: 'lote-1', project_id: 'proj-1', projects: { manager_id: managerId, status },
+const lote = (managerId = USUARIO.id, status = 'ativo', keepMetadata = false) => ({
+  id: 'lote-1', project_id: 'proj-1', projects: { manager_id: managerId, status, keep_metadata: keepMetadata },
 });
 const REGISTRADO = { ok: true, status: 'uploaded', image_id: 'img-9', image_version_id: 'ver-9', code: 'LT01-0009' };
 
 /** Monta o cenário: o bucket começa só com o arquivo na quarentena. */
-function cenario(chave: string, bytes: Uint8Array, extras: Parameters<typeof simular> = []) {
+function cenario(chave: string, bytes: Uint8Array, extras: Parameters<typeof simular> = [], batch = lote()) {
   const objetos = new Map([[chave, bytes]]);
-  simular(tokenValido, tabela('batches', [lote()]), tabela('image_versions', []), r2Bucket(objetos),
+  simular(tokenValido, tabela('batches', [batch]), tabela('image_versions', []), r2Bucket(objetos),
     rpc('register_verified_image', REGISTRADO), rpc('log_upload_rejected', null), ...extras);
   return objetos;
 }
@@ -68,6 +68,14 @@ Deno.test('arquivo com EXIF: recusado, apagado da quarentena, recusa no log e na
   const log = chamou('POST', '/rpc/log_upload_rejected')[0].body as Record<string, string>;
   assertEquals([log.p_user_id, log.p_batch_id, log.p_sha256], [USUARIO.id, 'lote-1', sha]);
   assertStringIncludes(log.p_reason, 'EXIF');
+  restaurar();
+});
+
+Deno.test('projeto criado para manter os metadados: o arquivo com EXIF entra como está', async () => {
+  const sha = await hex(SUJO);
+  const objetos = cenario(quarentena(sha, 'jpg'), SUJO, [], lote(USUARIO.id, 'ativo', true));
+  assertEquals((await (await handler(pedido(quarentena(sha, 'jpg')))).json()).status, 'uploaded');
+  assertEquals(objetos.get(`projects/proj-1/batches/lote-1/${sha}.jpg`), SUJO);
   restaurar();
 });
 

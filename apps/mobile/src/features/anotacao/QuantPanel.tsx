@@ -185,7 +185,7 @@ export function QuantPanel({
           editable={!readOnly}
           value={observation}
           onChangeText={onObservation}
-          placeholder="Região analisada, qualidade da lâmina ou exclusões"
+          placeholder="Região analisada, qualidade da imagem ou exclusões"
           accessibilityLabel="Observação"
         />
       </View>
