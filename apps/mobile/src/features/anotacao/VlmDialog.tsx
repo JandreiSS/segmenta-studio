@@ -37,7 +37,7 @@ const PROMPTS_KEY = 'segmenta.vlm.prompts';
 const MAX_EXAMPLE_AREA = 400; // em %², ou seja, 20% x 20% da imagem
 
 const ENGINES: { value: VlmEngine; label: string; hint: string; modes: VlmMode[] }[] = [
-  { value: 'dinov2', label: 'DINOv2 + SAM', hint: 'Acha os parecidos com seus exemplos e recorta cada um. Bom para núcleos.', modes: ['exemplos'] },
+  { value: 'dinov2', label: 'DINOv2 + SAM', hint: 'Acha os parecidos com seus exemplos e recorta cada um. Bom para muitos objetos parecidos.', modes: ['exemplos'] },
   { value: 'dinov3', label: 'DINOv3 + SAM', hint: 'Igual ao DINOv2, com o modelo mais novo (licença da Meta, precisa de aceite).', modes: ['exemplos'] },
   { value: 'yoloe', label: 'YOLOE', hint: 'Rápido; procura por exemplos ou por descrição em texto.', modes: ['exemplos', 'texto'] },
   { value: 'sam3', label: 'SAM 3', hint: 'Recorta o que a descrição pede. Pesado: melhor com placa de vídeo.', modes: ['texto'] },

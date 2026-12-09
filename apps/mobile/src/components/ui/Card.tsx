@@ -24,7 +24,8 @@ export function PageHeader({
 }) {
   return (
     <View className="w-full flex-col items-start justify-between gap-5 md:flex-row md:items-end">
-      <View className="shrink gap-2">
+      {/* O texto tem largura mínima: muitos botões quebram de linha em vez de espremer a descrição. */}
+      <View className="min-w-0 gap-2 md:min-w-[280px] md:flex-1">
         <View className="flex-row flex-wrap items-center gap-3">
           <Text accessibilityRole="header" className="font-sans-black text-[34px] leading-[40px] tracking-[-1.2px] text-ink sm:text-[40px] sm:leading-[44px]">
             {title}
@@ -37,7 +38,7 @@ export function PageHeader({
           description
         )}
       </View>
-      {actions ? <View className="flex-row flex-wrap items-end gap-3">{actions}</View> : null}
+      {actions ? <View className="flex-row flex-wrap items-end gap-3 md:max-w-[66%] md:justify-end">{actions}</View> : null}
     </View>
   );
 }

@@ -55,7 +55,8 @@ export function AnnotationImportPanel({
           <Text className="font-sans-bold text-[14px] text-ink">Anotações prontas (opcional)</Text>
           <Text className="font-sans text-[12px] leading-[17px] text-ink-muted">
             YOLO (.txt) ou LabelMe (.json), um arquivo por imagem e com o mesmo nome dela (roi_16.jpg e roi_16.txt). Elas entram
-            como pré-anotação: cada avaliador abre a imagem com as marcações tracejadas e confere, corrige ou apaga.
+            como pré-anotação: a imagem abre com as marcações tracejadas para conferir, corrigir ou apagar (no estudo cego, cada
+            avaliador parte delas).
           </Text>
         </View>
         {value ? <IconButton icon={X} label="Tirar as anotações" tooltip="Tirar as anotações" onPress={() => onChange(null)} /> : null}

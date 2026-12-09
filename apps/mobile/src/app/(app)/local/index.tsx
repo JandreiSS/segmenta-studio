@@ -99,7 +99,7 @@ export default function LocalProjectsScreen() {
           </>
         }
       >
-        <TextField label="Nome" value={name} onChangeText={setName} placeholder="Ex.: Contagem de núcleos – amostras 2026" />
+        <TextField label="Nome" value={name} onChangeText={setName} placeholder="Ex.: Contagem de objetos – amostras 2026" />
         <TextField label="Descrição (opcional)" value={description} onChangeText={setDescription} multiline />
         <Text className="font-sans text-[12px] text-ink-muted" style={{ color: colors.inkSubtle }}>
           Nada é enviado à internet.

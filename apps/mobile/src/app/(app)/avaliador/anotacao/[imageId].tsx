@@ -54,7 +54,7 @@ const SEGMENT_TOOL = { tool: 'segment' as Tool, icon: Wand, key: 'S', label: 'Se
 type Tolerance = keyof typeof TOLERANCE_LEVELS;
 const TOLERANCE_LABEL: Record<Tolerance, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta' };
 const SEGMENT_MESSAGE = {
-  grande: 'A região se espalhou demais: clique mais no centro do núcleo ou diminua a tolerância.',
+  grande: 'A região se espalhou demais: clique mais no centro do objeto ou diminua a tolerância.',
   pequena: 'A região ficou pequena demais: aumente a tolerância.',
   fora: 'Clique dentro da imagem.',
 };
@@ -369,7 +369,7 @@ export default function AnnotationScreen() {
         {editor.tool === 'segment' && !editor.readOnly ? (
           <View className="absolute left-0 right-0 top-14 z-30 items-center" pointerEvents="box-none">
             <View className="flex-row items-center gap-2 rounded-full border border-line bg-white/95 px-3 py-1.5 shadow-md">
-              <Text className="font-sans-semibold text-[12px] text-ink">{segmenting ? 'Segmentando…' : 'Clique num núcleo · tolerância'}</Text>
+              <Text className="font-sans-semibold text-[12px] text-ink">{segmenting ? 'Segmentando…' : 'Clique num objeto · tolerância'}</Text>
               {(Object.keys(TOLERANCE_LEVELS) as Tolerance[]).map((t) => (
                 <Pressable
                   key={t}
