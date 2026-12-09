@@ -13,10 +13,10 @@ export interface SlideLayer {
 }
 
 /**
- * Lâmina somente leitura (análise finalizada, comparação, miniaturas):
+ * Imagem somente leitura (análise finalizada, comparação, miniaturas):
  * imagem encaixada inteira + uma ou mais camadas de marcações.
  */
-export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat, showGrid, className = '', pointRadius, labels }: {
+export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat, showGrid, className = '', pointRadius, labels, highlight }: {
   uri: string;
   imageWidth: number;
   imageHeight: number;
@@ -28,6 +28,8 @@ export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat
   pointRadius?: number;
   /** Classes do projeto (R-24). */
   labels?: ProjectLabel[];
+  /** Destaque das marcações (amarelo com contorno), o mesmo do editor. */
+  highlight?: boolean;
 }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const frame: Frame = { viewW: size.w, viewH: size.h, imageW: imageWidth, imageH: imageHeight };
@@ -48,7 +50,7 @@ export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat
             accessibilityIgnoresInvertColors
           />
           {layers.map((layer, i) => (
-            <MarksLayer key={i} frame={frame} viewport={viewport} marks={layer.marks} tint={layer.tint} heat={i === 0 ? heat : undefined} showGrid={showGrid && i === 0} darkBackground pointRadius={pointRadius} labels={labels} />
+            <MarksLayer key={i} frame={frame} viewport={viewport} marks={layer.marks} tint={layer.tint} heat={i === 0 ? heat : undefined} showGrid={showGrid && i === 0} darkBackground pointRadius={pointRadius} labels={labels} highlight={highlight} />
           ))}
         </>
       ) : null}

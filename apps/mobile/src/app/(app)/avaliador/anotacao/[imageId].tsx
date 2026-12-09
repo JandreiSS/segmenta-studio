@@ -19,7 +19,6 @@ import {
   ZoomOut,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -29,6 +28,7 @@ import { canSegment, loadPixels } from '@/features/anotacao/imagePixels';
 import { polygonCenter, simplifyPolygon } from '@/features/anotacao/polygonEdit';
 import { findSimilar } from '@/features/anotacao/byExample';
 import { segmentAt, TOLERANCE_LEVELS } from '@/features/anotacao/segmentation';
+import { useHighlight } from '@/features/anotacao/useHighlight';
 import { LabelSwatch, QuantPanel, SaveIndicator } from '@/features/anotacao/QuantPanel';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { ClassesManager } from '@/features/classes/ClassesManager';
@@ -101,7 +101,6 @@ function polygonAreaPct(points: { x: number; y: number }[]): number {
   return Math.abs(a) / 2;
 }
 
-const HIGHLIGHT_KEY = 'segmenta.destacar';
 
 export default function AnnotationScreen() {
   const { imageId, historico } = useLocalSearchParams<{ imageId: string; historico?: string }>();
@@ -124,17 +123,7 @@ export default function AnnotationScreen() {
   const [dark, setDark] = useState(true);
   const [grid, setGrid] = useState(true);
   // "Destacar": contorno amarelo em todas as marcações; fica ligado entre as sessões.
-  const [highlight, setHighlight] = useState(false);
-  useEffect(() => {
-    AsyncStorage.getItem(HIGHLIGHT_KEY)
-      .then((v) => setHighlight(v === '1'))
-      .catch(() => undefined);
-  }, []);
-  const toggleHighlight = () =>
-    setHighlight((h) => {
-      AsyncStorage.setItem(HIGHLIGHT_KEY, h ? '0' : '1').catch(() => undefined);
-      return !h;
-    });
+  const [highlight, toggleHighlight] = useHighlight();
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [sheetOpen, setSheetOpen] = useState(false);

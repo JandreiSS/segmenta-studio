@@ -185,7 +185,11 @@ interface AppState {
   addProjectMemberByEmail: (projectId: string, email: string, role: ProjectMember['role']) => Promise<Result>;
   createDriveProject: (name: string, description: string, requestId: string) => Promise<Result<{ projectId: string }>>;
   createDriveBatch: (projectId: string, name: string, folderLink: string, evaluatorsPerImage: number, requestId: string) => Promise<Result>;
-  syncDriveBatch: (batchId: string) => Promise<Result<{ report: repo.DriveSyncResult }>>;
+  syncDriveBatch: (
+    batchId: string,
+    annotations?: { mapping: Record<string, string | null>; mode: 'caixas' | 'pontos' },
+  ) => Promise<Result<{ report: repo.DriveSyncResult }>>;
+  previewDriveBatch: (batchId: string) => Promise<Result<{ preview: repo.DriveSyncPreview }>>;
   removeProjectMember: (projectId: string, profileId: string, role: ProjectMember['role']) => Promise<Result<{ suspended: number }>>;
   decideAnalysisInclusion: (analysisId: string, include: boolean, justification: string) => Promise<Result>;
 }
@@ -597,7 +601,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         return res.ok ? undefined : { ok: false as const, error: res.error };
       });
     },
-    syncDriveBatch: async (batchId) => remote<{ report: repo.DriveSyncResult }>(async () => ({ report: await repo.syncDriveBatch(batchId) })),
+    syncDriveBatch: async (batchId, annotations) =>
+      remote<{ report: repo.DriveSyncResult }>(async () => ({ report: await repo.syncDriveBatch(batchId, annotations) })),
+    previewDriveBatch: async (batchId) => remote<{ preview: repo.DriveSyncPreview }>(async () => ({ preview: await repo.previewDriveBatch(batchId) })),
     removeProjectMember: async (projectId, profileId, role) => {
       return remote<{ suspended: number }>(async () => {
         const res = await repo.removeProjectMember(projectId, profileId, role);

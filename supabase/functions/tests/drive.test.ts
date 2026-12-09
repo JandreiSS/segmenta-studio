@@ -76,6 +76,64 @@ Deno.test('lote de outro gestor ou de projeto do R2: não sincroniza', async () 
   restaurar();
 });
 
+// --- anotações prontas (YOLO/LabelMe) no Drive ---------------------------------------------
+
+const IMG = (id: string, name: string) =>
+  ({ id, name, mimeType: 'image/jpeg', size: '100', sha256Checksum: SHA, imageMediaMetadata: { width: 10, height: 20 } });
+const TXT = (id: string, name: string) => ({ id, name, mimeType: 'text/plain', size: '40' });
+
+/** Pasta do lote com images/ e labels/ (como o kfold do YOLO). */
+const arvore = (c: { host: string; path: string }) => {
+  if (c.host !== 'www.googleapis.com') return undefined;
+  if (c.path.startsWith(`/drive/v3/files/${PASTA}?`)) return resposta({ id: PASTA, mimeType: 'application/vnd.google-apps.folder' });
+  if (c.path.startsWith('/drive/v3/files?')) {
+    const q = new URL(`https://x${c.path}`).searchParams.get('q') ?? '';
+    if (q.includes(PASTA)) {
+      return resposta({ files: [
+        { id: 'pasta-imagens-01', name: 'images', mimeType: 'application/vnd.google-apps.folder' },
+        { id: 'pasta-rotulos-01', name: 'labels', mimeType: 'application/vnd.google-apps.folder' },
+        { id: 'pasta-resultados', name: 'Resultados', mimeType: 'application/vnd.google-apps.folder' },
+      ] });
+    }
+    if (q.includes('pasta-imagens-01')) return resposta({ files: [IMG('arquivo-novo-0001', 'roi_01.jpg'), IMG('arquivo-ja-0001', 'roi_02.jpg')] });
+    if (q.includes('pasta-rotulos-01')) return resposta({ files: [TXT('rotulo-01', 'roi_01.txt'), TXT('rotulo-02', 'roi_02.txt'), TXT('rotulo-99', 'roi_99.txt')] });
+    return resposta({ files: [] });
+  }
+  if (c.path.startsWith('/drive/v3/files/rotulo-01?')) return new Response('0 0.5 0.5 0.2 0.1\n1 0.1 0.1 0.1 0.1\n');
+  if (c.path.startsWith('/drive/v3/files/rotulo-02?')) return new Response('1 0.5 0.5 0.2 0.2\n');
+  return undefined;
+};
+
+const registraComVersao = (c: { path: string; body: unknown }) => {
+  if (c.path !== '/rest/v1/rpc/register_drive_image') return undefined;
+  const b = c.body as { p_file_id: string };
+  if (b.p_file_id === 'arquivo-ja-0001') return resposta({ ok: true, status: 'already' });
+  return resposta({ ok: true, status: 'uploaded', code: 'LT01-0001', image_version_id: 'versao-nova' });
+};
+
+Deno.test('prévia: lê images/ e labels/, liga pelo nome e devolve as classes', async () => {
+  simular(tokenValido, lote(), arvore);
+  const body = await (await sync(post({ batch_id: 'lote-1', preview: true }, comToken))).json();
+  assertEquals([body.images, body.annotation_files, body.matched], [2, 3, 2]);
+  assertEquals(body.classes, [{ name: '0', count: 1 }, { name: '1', count: 2 }]);
+  assertEquals(body.has_shapes, true);
+  assertEquals(chamou('POST', 'register_drive_image').length, 0);
+  restaurar();
+});
+
+Deno.test('com anotações: grava a pré-anotação na imagem nova e na já registrada sem uma', async () => {
+  simular(tokenValido, lote(), arvore, registraComVersao, rpc('set_pre_annotation', { ok: true, marks: 1 }),
+    tabela('image_versions', [{ id: 'versao-antiga', pre_annotation: null }]));
+  const res = await sync(post({ batch_id: 'lote-1', annotations: { mapping: { 0: 'reagente', 1: null }, mode: 'caixas' } }, comToken));
+  const body = await res.json();
+  assertEquals(body.imported, ['LT01-0001']);
+  const gravadas = chamou('POST', 'set_pre_annotation').map((c) => c.body as { p_image_version_id: string; p_marks: { label: string; type: string }[] });
+  // roi_01: só a classe 0 (a 1 ficou "não importar"); roi_02 só tinha a classe 1, então nada.
+  assertEquals(gravadas.map((g) => [g.p_image_version_id, g.p_marks.length, g.p_marks[0].label, g.p_marks[0].type]), [['versao-nova', 1, 'reagente', 'box']]);
+  assertEquals(body.pre_annotated, 1);
+  restaurar();
+});
+
 // --- r2-download-url com imagem do Drive -------------------------------------------------
 
 Deno.test('imagem do Drive: devolve o endereço do arquivo público', async () => {

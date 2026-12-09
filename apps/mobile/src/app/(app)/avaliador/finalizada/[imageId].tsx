@@ -1,7 +1,7 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { RotateCcw } from 'lucide-react-native';
+import { Highlighter, RotateCcw } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Badge, Callout, KeyValue } from '@/components/ui/Card';
@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/Field';
 import * as repo from '@/data/repo';
 import { SlideView } from '@/features/anotacao/SlideView';
+import { useHighlight } from '@/features/anotacao/useHighlight';
 import { useImageUrl } from '@/features/anotacao/useImageUrl';
 import { VersionHistoryDialog } from '@/features/anotacao/VersionHistoryDialog';
 import { labelsOfImage, useAppStore } from '@/state/appStore';
@@ -22,6 +23,8 @@ export default function FinalizedReadOnlyView() {
   const image = useAppStore((s) => s.images.find((i) => i.id === imageId));
   const analysis = useAppStore((s) => s.analyses.find((a) => a.imageId === imageId && a.evaluatorId === s.currentUser?.id));
   const [historyOpen, setHistoryOpen] = useState(false);
+  // "Destacar", a mesma preferência do editor.
+  const [highlight, toggleHighlight] = useHighlight();
   const [askOpen, setAskOpen] = useState(false);
   const [reason, setReason] = useState('');
   const requestReevaluation = useAppStore((s) => s.requestReevaluation);
@@ -105,7 +108,7 @@ export default function FinalizedReadOnlyView() {
       ) : null}
 
       <View className="gap-1.5">
-        <Text className="font-sans-semibold text-[13px] text-ink">Observação clínica</Text>
+        <Text className="font-sans-semibold text-[13px] text-ink">Observação</Text>
         <View className="rounded-[10px] border border-line bg-surface-subtle p-3">
           <Text className="font-sans text-[13px] italic text-ink-muted">
             “{analysis.observation || 'Sem observações registradas.'}”
@@ -139,6 +142,7 @@ export default function FinalizedReadOnlyView() {
             imageHeight={image.height}
             layers={[{ marks: analysis.marks }]}
             labels={labels}
+            highlight={highlight}
             className="flex-1 bg-surface-canvas"
           />
         </View>
@@ -147,6 +151,18 @@ export default function FinalizedReadOnlyView() {
             Amostra {image.code} · Somente leitura ({analysis.marks.length} marcações)
           </Text>
         </View>
+        <Pressable
+          onPress={toggleHighlight}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: highlight }}
+          accessibilityLabel="Destacar as marcações"
+          className={`absolute right-6 top-5 flex-row items-center gap-1.5 rounded-full px-3.5 py-1.5 ${
+            highlight ? 'bg-yellow-400' : 'bg-black/55 web:hover:bg-black/70'
+          }`}
+        >
+          <Highlighter size={14} color={highlight ? '#0a0a0a' : '#ffffff'} />
+          <Text className={`font-sans-semibold text-[12px] ${highlight ? 'text-ink' : 'text-white'}`}>Destacar</Text>
+        </Pressable>
       </View>
 
       {wide ? (

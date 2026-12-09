@@ -12,14 +12,15 @@ import { Grid } from '@/components/ui/Grid';
 import { Screen } from '@/components/ui/Screen';
 import { Select } from '@/components/ui/Select';
 import { env } from '@/config/env';
-import type { DriveSyncResult } from '@/data/repo';
+import type { DriveSyncPreview, DriveSyncResult } from '@/data/repo';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
-import { AnnotationImportPanel } from '@/features/importacao/AnnotationImportPanel';
+import { AnnotationImportPanel, ClassMappingFields } from '@/features/importacao/AnnotationImportPanel';
 import { type AnnotationImport, preAnnotationFor } from '@/features/importacao/annotationImportState';
 import { type FileMetadataReport, inspectAssets } from '@/services/cloudflare';
 import { pickImages } from '@/services/files';
 import { type UploadSummary, useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
+import { defaultMapping, type ImportMode } from '@/utils/annotationImport';
 import { DEFAULT_LABELS, sortLabels } from '@/utils/classes';
 import { driveFolderUrl } from '@/utils/drive';
 import { newRequestId, useSubmitOnce } from '@/utils/submitGuard';
@@ -30,6 +31,11 @@ export default function BatchesAndImagesScreen() {
   const createBatch = useAppStore((s) => s.createBatch);
   const createDriveBatch = useAppStore((s) => s.createDriveBatch);
   const syncDriveBatch = useAppStore((s) => s.syncDriveBatch);
+  const previewDriveBatch = useAppStore((s) => s.previewDriveBatch);
+  // Pasta com anotações prontas: antes de sincronizar, o gestor liga as classes.
+  const [drivePreview, setDrivePreview] = useState<{
+    batchId: string; batchName: string; preview: DriveSyncPreview; mapping: Record<string, string | null>; mode: ImportMode;
+  } | null>(null);
   // Projeto do Google Drive: o lote é uma pasta pública do Drive do gestor.
   const drive = project?.storage === 'drive';
   // Escolha feita na criação do projeto: manter ou remover os metadados das imagens.
@@ -82,7 +88,20 @@ export default function BatchesAndImagesScreen() {
 
   const sync = async (batchId: string, batchName: string) => {
     setSyncing(batchId);
-    const result = await syncDriveBatch(batchId);
+    const prev = await previewDriveBatch(batchId);
+    if (prev.ok && prev.preview.matched > 0) {
+      setSyncing(null);
+      const p = prev.preview;
+      setDrivePreview({ batchId, batchName, preview: p, mapping: defaultMapping(p.classes, activeLabels), mode: 'caixas' });
+      return;
+    }
+    await runSync(batchId, batchName);
+  };
+
+  const runSync = async (batchId: string, batchName: string, annotations?: { mapping: Record<string, string | null>; mode: ImportMode }) => {
+    setDrivePreview(null);
+    setSyncing(batchId);
+    const result = await syncDriveBatch(batchId, annotations);
     setSyncing(null);
     if (!result.ok) {
       showToast(result.error);
@@ -92,7 +111,7 @@ export default function BatchesAndImagesScreen() {
     const r = result.report;
     const problems = r.duplicates.length + r.rejected.length;
     showToast(
-      `${r.imported.length} imagem(ns) nova(s)${r.already ? `, ${r.already} já estavam no lote` : ''}${problems ? `, ${problems} com aviso` : ''}.`,
+      `${r.imported.length} imagem(ns) nova(s)${r.already ? `, ${r.already} já estavam no lote` : ''}${r.pre_annotated ? `, ${r.pre_annotated} com pré-anotação` : ''}${problems ? `, ${problems} com aviso` : ''}.`,
       problems ? 'warning' : 'success',
     );
   };
@@ -275,7 +294,7 @@ export default function BatchesAndImagesScreen() {
               placeholder="https://drive.google.com/drive/folders/..."
             />
             <Callout tone="info" icon={FolderOpen} title="Antes de colar o link">
-              {'No Google Drive, clique com o botão direito na pasta > Compartilhar > Acesso geral: "Qualquer pessoa com o link" como Leitor. Copie o link e cole aqui.\n\nQuem tiver o link vê as imagens: use imagens anonimizadas e nomes de arquivo sem dados pessoais. Os avaliadores veem só o código de cada imagem, não o nome do arquivo.'}
+              {'No Google Drive, clique com o botão direito na pasta > Compartilhar > Acesso geral: "Qualquer pessoa com o link" como Leitor. Copie o link e cole aqui.\n\nQuem tiver o link vê as imagens: use imagens anonimizadas e nomes de arquivo sem dados pessoais. Os avaliadores veem só o código de cada imagem, não o nome do arquivo.\n\nAnotações prontas (opcional): coloque os .txt do YOLO ou os .json do LabelMe com o mesmo nome das imagens, na pasta ou numa subpasta labels/ (as imagens podem ficar numa subpasta images/). Ao sincronizar, o app pergunta como ligar as classes.'}
             </Callout>
           </>
         ) : (
@@ -288,6 +307,49 @@ export default function BatchesAndImagesScreen() {
             placeholder="Contexto, origem e condições de captura das imagens"
           />
         )}
+      </Dialog>
+
+      <Dialog
+        visible={!!drivePreview}
+        onClose={() => setDrivePreview(null)}
+        title="Anotações prontas na pasta"
+        subtitle={drivePreview?.batchName}
+        maxWidth={620}
+        footer={
+          drivePreview ? (
+            <>
+              <Button label="Sem anotações" variant="neutral" onPress={() => runSync(drivePreview.batchId, drivePreview.batchName)} />
+              <Button
+                label="Sincronizar com anotações"
+                onPress={() => runSync(drivePreview.batchId, drivePreview.batchName, { mapping: drivePreview.mapping, mode: drivePreview.mode })}
+              />
+            </>
+          ) : null
+        }
+      >
+        {drivePreview ? (
+          <View className="gap-3">
+            <Text className="font-sans text-[13px] leading-[19px] text-ink">
+              {drivePreview.preview.matched} de {drivePreview.preview.images} imagem(ns) têm arquivo de anotação (YOLO .txt ou LabelMe .json) com
+              o mesmo nome. Elas entram como pré-anotação: cada avaliador abre a imagem com as marcações tracejadas e confere. Imagens já
+              sincronizadas recebem a pré-anotação se ainda não tiverem uma.
+            </Text>
+            {drivePreview.preview.skipped_lines ? (
+              <Text className="font-sans text-[12px] text-ink-muted">{drivePreview.preview.skipped_lines} linha(s) que não deu para ler serão ignoradas.</Text>
+            ) : null}
+            {drivePreview.preview.annotation_errors.map((e) => (
+              <Text key={e.name} className="font-sans text-[12px] text-danger">• {e.name}: {e.reason}</Text>
+            ))}
+            <ClassMappingFields
+              classes={drivePreview.preview.classes}
+              hasShapes={drivePreview.preview.has_shapes}
+              labels={activeLabels}
+              mapping={drivePreview.mapping}
+              mode={drivePreview.mode}
+              onChange={(mapping, mode) => setDrivePreview({ ...drivePreview, mapping, mode })}
+            />
+          </View>
+        ) : null}
       </Dialog>
 
       <Dialog
@@ -324,8 +386,13 @@ export default function BatchesAndImagesScreen() {
                 ))}
               </View>
             ) : null}
+            {syncReport.report.pre_annotated ? (
+              <Text className="font-sans text-[12px] text-ink">{syncReport.report.pre_annotated} imagem(ns) com pré-anotação importada.</Text>
+            ) : null}
             {syncReport.report.ignored ? (
-              <Text className="font-sans text-[12px] text-ink-muted">{syncReport.report.ignored} subpasta(s) ignorada(s): só os arquivos da pasta entram.</Text>
+              <Text className="font-sans text-[12px] text-ink-muted">
+                {syncReport.report.ignored} subpasta(s) ignorada(s): entram os arquivos da pasta e das subpastas images/ e labels/.
+              </Text>
             ) : null}
           </View>
         ) : null}

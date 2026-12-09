@@ -4,10 +4,10 @@ import { Linking, Platform, Pressable, Text } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { colors } from '@/theme/colors';
 
+import { type DesktopOs, pickInstaller } from './installer';
+
 /** Página da versão mais recente do app de desktop (instaladores para Windows e Linux). */
 export const DESKTOP_RELEASES_URL = 'https://github.com/JandreiSS/segmenta-studio/releases/latest';
-
-type DesktopOs = 'Windows' | 'Linux';
 
 /**
  * Sistema do computador quando vale oferecer o app de desktop: só na web, fora do
@@ -29,12 +29,28 @@ const openReleases = () => {
   else void Linking.openURL(DESKTOP_RELEASES_URL);
 };
 
+const LATEST_RELEASE_API = 'https://api.github.com/repos/JandreiSS/segmenta-studio/releases/latest';
+
+/** Baixa direto o instalador; se a consulta ao GitHub falhar, abre a página da versão. */
+async function downloadInstaller(os: DesktopOs) {
+  try {
+    const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    const release = (await res.json()) as { assets?: { name: string; browser_download_url: string }[] };
+    const url = pickInstaller(release.assets ?? [], os, navigator.userAgent);
+    if (!url) throw new Error('sem instalador');
+    window.location.assign(url); // o GitHub responde como anexo: a página não sai daqui
+  } catch {
+    openReleases();
+  }
+}
+
 /** Botão largo, para a tela de entrada. */
 export function DownloadDesktopButton() {
   const os = desktopOsForDownload();
   if (!os) return null;
   return (
-    <Button label={`Baixar o app para ${os}`} icon={Download} variant="neutral" size="lg" className="w-full" onPress={openReleases} />
+    <Button label={`Baixar o app para ${os}`} icon={Download} variant="neutral" size="lg" className="w-full" onPress={() => void downloadInstaller(os)} />
   );
 }
 
@@ -44,7 +60,7 @@ export function DownloadDesktopLink({ compact }: { compact?: boolean }) {
   if (!os) return null;
   return (
     <Pressable
-      onPress={openReleases}
+      onPress={() => void downloadInstaller(os)}
       accessibilityRole="link"
       accessibilityLabel={`Baixar o app de desktop para ${os}`}
       className="h-9 flex-row items-center gap-1.5 rounded-[8px] px-2.5 web:hover:bg-surface-alt"

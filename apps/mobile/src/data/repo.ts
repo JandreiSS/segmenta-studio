@@ -539,10 +539,29 @@ export interface DriveSyncResult {
   duplicates: string[];
   rejected: { name: string; reason: string }[];
   ignored: number;
+  /** Imagens que receberam a pré-anotação (anotações prontas da pasta). */
+  pre_annotated?: number;
+}
+
+/** Prévia da pasta do lote: imagens e anotações prontas (YOLO/LabelMe) encontradas. */
+export interface DriveSyncPreview {
+  ok: boolean;
+  images: number;
+  annotation_files: number;
+  /** Imagens com arquivo de anotação de mesmo nome. */
+  matched: number;
+  classes: { name: string; count: number }[];
+  has_shapes: boolean;
+  skipped_lines: number;
+  annotation_errors: { name: string; reason: string }[];
 }
 
 /** Traz para o lote as imagens novas da pasta do Drive (Edge Function drive-sync). */
-export const syncDriveBatch = (batchId: string) => invokeFunction<DriveSyncResult>('drive-sync', { batch_id: batchId, device: deviceLabel() });
+export const syncDriveBatch = (batchId: string, annotations?: { mapping: Record<string, string | null>; mode: 'caixas' | 'pontos' }) =>
+  invokeFunction<DriveSyncResult>('drive-sync', { batch_id: batchId, device: deviceLabel(), ...(annotations ? { annotations } : {}) });
+
+export const previewDriveBatch = (batchId: string) =>
+  invokeFunction<DriveSyncPreview>('drive-sync', { batch_id: batchId, preview: true, device: deviceLabel() });
 
 export const removeProjectMember = (projectId: string, profileId: string, role: ProjectMember['role']) =>
   rpc<{ ok: boolean; error?: string; suspended?: number }>('remove_project_member', {

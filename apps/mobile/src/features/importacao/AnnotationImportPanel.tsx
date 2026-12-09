@@ -9,7 +9,7 @@ import { Segmented } from '@/components/ui/Field';
 import { Select } from '@/components/ui/Select';
 import { pickAnnotationFiles } from '@/services/files';
 import { colors } from '@/theme/colors';
-import { baseName, sourceClasses } from '@/utils/annotationImport';
+import { baseName, type ImportMode, sourceClasses } from '@/utils/annotationImport';
 import type { ProjectLabel } from '@/utils/classes';
 
 import { type AnnotationImport, readAnnotationFiles } from './annotationImportState';
@@ -83,47 +83,74 @@ export function AnnotationImportPanel({
             </Text>
           ) : null}
 
-          {classes.length ? (
-            <View className="gap-2">
-              <Text className="font-sans-semibold text-[13px] text-ink">Classes do arquivo → classes do projeto</Text>
-              {classes.map((c) => (
-                <View key={c.name} className="flex-row flex-wrap items-center gap-3">
-                  <View className="w-[160px]">
-                    <Text numberOfLines={1} className="font-sans-semibold text-[13px] text-ink">{c.name}</Text>
-                    <Text className="font-sans text-[12px] text-ink-muted">{c.count.toLocaleString('pt-BR')} marcação(ões)</Text>
-                  </View>
-                  <View className="min-w-[200px] flex-1">
-                    <Select
-                      compact
-                      value={value.mapping[c.name] ?? SKIP}
-                      onChange={(v) => onChange({ ...value, mapping: { ...value.mapping, [c.name]: v === SKIP ? null : v } })}
-                      options={[
-                        ...labels.map((l) => ({ value: l.key, label: l.name })),
-                        { value: SKIP, label: 'Não importar' },
-                      ]}
-                    />
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : null}
-
-          {hasShapes ? (
-            <View className="gap-1.5">
-              <Text className="font-sans-semibold text-[13px] text-ink">Importar como</Text>
-              <Segmented
-                value={value.mode}
-                onChange={(mode) => onChange({ ...value, mode })}
-                options={[
-                  { value: 'caixas', label: 'Caixas e polígonos' },
-                  { value: 'pontos', label: 'Pontos no centro' },
-                ]}
-              />
-            </View>
-          ) : null}
+          <ClassMappingFields
+            classes={classes}
+            hasShapes={hasShapes}
+            labels={labels}
+            mapping={value.mapping}
+            mode={value.mode}
+            onChange={(mapping, mode) => onChange({ ...value, mapping, mode })}
+          />
         </View>
       ) : null}
       {reading ? <Text className="font-sans text-[12px]" style={{ color: colors.inkMuted }}>Lendo os arquivos...</Text> : null}
     </View>
+  );
+}
+
+/** Liga cada classe do arquivo a uma classe do projeto e escolhe caixas ou pontos. */
+export function ClassMappingFields({
+  classes,
+  hasShapes,
+  labels,
+  mapping,
+  mode,
+  onChange,
+}: {
+  classes: { name: string; count: number }[];
+  hasShapes: boolean;
+  labels: ProjectLabel[];
+  mapping: Record<string, string | null>;
+  mode: ImportMode;
+  onChange: (mapping: Record<string, string | null>, mode: ImportMode) => void;
+}) {
+  return (
+    <>
+      {classes.length ? (
+        <View className="gap-2">
+          <Text className="font-sans-semibold text-[13px] text-ink">Classes do arquivo → classes do projeto</Text>
+          {classes.map((c) => (
+            <View key={c.name} className="flex-row flex-wrap items-center gap-3">
+              <View className="w-[160px]">
+                <Text numberOfLines={1} className="font-sans-semibold text-[13px] text-ink">{c.name}</Text>
+                <Text className="font-sans text-[12px] text-ink-muted">{c.count.toLocaleString('pt-BR')} marcação(ões)</Text>
+              </View>
+              <View className="min-w-[200px] flex-1">
+                <Select
+                  compact
+                  value={mapping[c.name] ?? SKIP}
+                  onChange={(v) => onChange({ ...mapping, [c.name]: v === SKIP ? null : v }, mode)}
+                  options={[...labels.map((l) => ({ value: l.key, label: l.name })), { value: SKIP, label: 'Não importar' }]}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {hasShapes ? (
+        <View className="gap-1.5">
+          <Text className="font-sans-semibold text-[13px] text-ink">Importar como</Text>
+          <Segmented
+            value={mode}
+            onChange={(m) => onChange(mapping, m)}
+            options={[
+              { value: 'caixas', label: 'Caixas e polígonos' },
+              { value: 'pontos', label: 'Pontos no centro' },
+            ]}
+          />
+        </View>
+      ) : null}
+    </>
   );
 }

@@ -20,7 +20,7 @@ Linhas que não dá para ler são contadas e ignoradas. O limite é de 20 mil ma
 
 - **Estudo online (gestor):** Lotes > Enviar imagens > "Anotações prontas (opcional)". Escolha as imagens e os arquivos de anotação; a tela mostra quantas imagens têm anotação e pede para ligar cada classe do arquivo (no YOLO, os números `0`, `1`...) a uma classe do projeto, ou "Não importar". A pré-anotação é gravada uma única vez por arquivo de imagem (`set_pre_annotation`, D10). Uma imagem que já estava no projeto (duplicada) não recebe anotação nova.
 - **Uso sem login (desktop):** no projeto local, "Importar com anotações".
-- **Projetos do Google Drive:** ainda não; as imagens vêm da sincronização da pasta.
+- **Projetos do Google Drive:** coloque os arquivos de anotação na pasta do lote ou numa subpasta `labels/` (as imagens podem ficar numa subpasta `images/`, como no YOLO). Ao clicar em Sincronizar, o app faz uma prévia (`drive-sync` com `preview: true`); se achar anotações, pergunta como ligar as classes e sincroniza com elas. Imagens já sincronizadas recebem a pré-anotação se ainda não tiverem uma. O servidor usa uma cópia do leitor (`supabase/functions/_shared/annotationImport.ts`), e um teste confere que ela é igual à do app.
 
 A análise abre com a pré-anotação só enquanto não tem versão salva; um rascunho do avaliador tem precedência.
 

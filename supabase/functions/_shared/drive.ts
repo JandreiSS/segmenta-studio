@@ -59,7 +59,13 @@ async function driveGet(url: string): Promise<Record<string, unknown>> {
 export async function listFolder(folderId: string, key = googleKey(), max = 2000): Promise<DriveFile[]> {
   const folder = await driveGet(`${API}/${encodeURIComponent(folderId)}?fields=id,mimeType&supportsAllDrives=true&key=${encodeURIComponent(key)}`);
   if (folder.mimeType !== 'application/vnd.google-apps.folder') throw new HttpError(400, 'O link não é de uma pasta do Google Drive.');
+  return listChildren(folderId, key, max);
+}
 
+export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+/** Arquivos e subpastas de uma pasta já conferida (sem o teste de "é pasta"). */
+export async function listChildren(folderId: string, key = googleKey(), max = 2000): Promise<DriveFile[]> {
   const files: DriveFile[] = [];
   let pageToken = '';
   do {
