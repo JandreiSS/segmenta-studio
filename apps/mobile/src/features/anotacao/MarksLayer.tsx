@@ -38,14 +38,16 @@ interface MarksLayerProps {
   /** Mostra as alças de vértice do polígono selecionado (edição manual). */
   showHandles?: boolean;
   /**
-   * Modo "Destacar": contorno amarelo forte (com borda escura por baixo) e preenchimento
-   * quase transparente, para ver o que já foi marcado mesmo quando a classe tem a cor do tecido.
+   * Modo "Destacar": contorno grosso na cor da classe sobre um halo branco e escuro, para ver o
+   * que já foi marcado mesmo quando a classe tem a cor do tecido (sem perder qual é a classe).
    */
   highlight?: boolean;
 }
 
-const HL = '#facc15'; // amarelo do destaque
-const HL_SELECTED = '#22d3ee'; // seleção no modo destaque (o amarelo já é de todas)
+const HL_SELECTED = '#22d3ee'; // seleção no modo destaque (anel ciano por fora)
+// Halo do destaque: borda escura e branca por baixo do contorno colorido, visível em qualquer fundo.
+const HALO_DARK = { stroke: '#000', strokeOpacity: 0.5, strokeWidth: 6.5 } as const;
+const HALO_LIGHT = { stroke: '#fff', strokeOpacity: 0.95, strokeWidth: 4.5 } as const;
 
 function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS, showHandles, highlight }: MarksLayerProps) {
   const rect = imageRect(frame, viewport);
@@ -81,8 +83,10 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
           const box = { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
           return (
             <G key={m.id}>
-              <Rect {...box} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={4.5} />
-              <Rect {...box} fill={color} fillOpacity={0.08} stroke={selected ? HL_SELECTED : HL} strokeWidth={2.5} strokeDasharray={dashed ? '5 3' : undefined} />
+              <Rect {...box} fill="none" {...HALO_DARK} />
+              <Rect {...box} fill="none" {...HALO_LIGHT} />
+              <Rect {...box} fill={color} fillOpacity={0.12} stroke={color} strokeWidth={2.5} strokeDasharray={dashed ? '5 3' : undefined} />
+              {selected ? <Rect x={box.x - 5} y={box.y - 5} width={box.width + 10} height={box.height + 10} fill="none" stroke={HL_SELECTED} strokeWidth={2.5} /> : null}
             </G>
           );
         }
@@ -90,8 +94,9 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
           const pts = m.points.map((p) => toScreen(frame, viewport, p.x, p.y)).map((p) => `${p.x},${p.y}`).join(' ');
           return (
             <G key={m.id}>
-              <Polygon points={pts} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={4.5} />
-              <Polygon points={pts} fill={color} fillOpacity={0.08} stroke={selected ? HL_SELECTED : HL} strokeWidth={2.5} strokeDasharray={dashed ? '4 3' : undefined} />
+              <Polygon points={pts} fill="none" {...HALO_DARK} strokeWidth={selected ? 9 : HALO_DARK.strokeWidth} stroke={selected ? HL_SELECTED : '#000'} strokeOpacity={selected ? 1 : HALO_DARK.strokeOpacity} />
+              <Polygon points={pts} fill="none" {...HALO_LIGHT} />
+              <Polygon points={pts} fill={color} fillOpacity={0.12} stroke={color} strokeWidth={2.5} strokeDasharray={dashed ? '4 3' : undefined} />
               {selected && showHandles
                 ? m.points.map((q, i) => {
                     const s = toScreen(frame, viewport, q.x, q.y);
@@ -140,8 +145,10 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
           <G key={m.id}>
             {highlight ? (
               <>
-                <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={4} />
-                <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={selected ? HL_SELECTED : HL} strokeWidth={2.5} strokeDasharray={dashed ? '3 2' : undefined} />
+                <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" {...HALO_DARK} />
+                <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" {...HALO_LIGHT} />
+                <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={color} strokeWidth={2.5} strokeDasharray={dashed ? '3 2' : undefined} />
+                {selected ? <Circle cx={p.x} cy={p.y} r={r + 8} fill="none" stroke={HL_SELECTED} strokeWidth={2.5} /> : null}
               </>
             ) : null}
             {dashed && !highlight ? <Circle cx={p.x} cy={p.y} r={r + 4} fill="none" stroke={color} strokeOpacity={0.6} strokeWidth={2} strokeDasharray="3 2" /> : null}

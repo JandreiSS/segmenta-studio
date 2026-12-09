@@ -50,7 +50,7 @@ interface Props {
   readOnly?: boolean;
   darkBackground?: boolean;
   showGrid?: boolean;
-  /** Modo "Destacar": contorno amarelo em todas as marcações. */
+  /** Modo "Destacar": contorno reforçado (cor da classe sobre halo branco e escuro). */
   highlight?: boolean;
   onAddMark: (mark: Omit<AnnotationMark, 'id' | 'createdAt' | 'isAutoSuggested'>) => void;
   onReplaceMark: (mark: AnnotationMark) => void;

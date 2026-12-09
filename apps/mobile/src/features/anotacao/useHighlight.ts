@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 const HIGHLIGHT_KEY = 'segmenta.destacar';
 
-/** "Destacar": contorno amarelo em todas as marcações; fica ligado entre as sessões e telas. */
+/** "Destacar": contorno reforçado na cor da classe; fica ligado entre as sessões e telas. */
 export function useHighlight(): [boolean, () => void] {
   const [highlight, setHighlight] = useState(false);
   useEffect(() => {

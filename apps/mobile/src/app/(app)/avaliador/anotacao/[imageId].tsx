@@ -122,7 +122,7 @@ export default function AnnotationScreen() {
   const tools = canSegment() ? [...TOOLS, SEGMENT_TOOL] : TOOLS;
   const [dark, setDark] = useState(true);
   const [grid, setGrid] = useState(true);
-  // "Destacar": contorno amarelo em todas as marcações; fica ligado entre as sessões.
+  // "Destacar": contorno reforçado na cor da classe; fica ligado entre as sessões.
   const [highlight, toggleHighlight] = useHighlight();
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });

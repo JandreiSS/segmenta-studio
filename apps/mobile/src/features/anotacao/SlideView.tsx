@@ -28,7 +28,7 @@ export function SlideView({ uri, imageWidth, imageHeight, layers, zoom = 1, heat
   pointRadius?: number;
   /** Classes do projeto (R-24). */
   labels?: ProjectLabel[];
-  /** Destaque das marcações (amarelo com contorno), o mesmo do editor. */
+  /** Destaque das marcações (cor da classe com halo), o mesmo do editor. */
   highlight?: boolean;
 }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
