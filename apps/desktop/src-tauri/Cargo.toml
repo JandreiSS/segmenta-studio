@@ -1,6 +1,6 @@
 [package]
 name = "segmenta-desktop"
-version = "0.3.2"
+version = "0.3.3"
 description = "Segmenta Studio para desktop"
 edition = "2021"
 license = "MIT"
