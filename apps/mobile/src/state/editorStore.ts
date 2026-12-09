@@ -28,6 +28,10 @@ import { DEFAULT_LABELS, type ProjectLabel, sortLabels } from '@/utils/classes';
 export type Tool = MarkType | 'select' | 'segment';
 export type SaveStatus = 'saved' | 'saving' | 'unsaved';
 
+/** Pré-anotação importada: entra como sugestões (tracejadas) que o avaliador confere. */
+const asSuggestions = (marks: AnnotationMark[]): AnnotationMark[] =>
+  marks.map((m) => ({ ...m, isAutoSuggested: true, origin: m.origin ?? 'pre_anotacao' }));
+
 const UNDO_LIMIT = 100; // RF-15 pede pelo menos 50
 
 interface EditorState {
@@ -40,7 +44,6 @@ interface EditorState {
   observation: string;
   activeVersion: number;
   readOnly: boolean;
-  /** Pré-anotação guardada da imagem (fonte do botão "pré-marcar não reagentes"). */
   undoStack: AnnotationMark[][];
   redoStack: AnnotationMark[][];
   saveStatus: SaveStatus;
@@ -199,8 +202,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
           set({ loading: false, loadError: 'Análise não encontrada.' });
           return;
         }
-        // A pré-anotação automática por cor (específica do Ki-67) saiu do fluxo: a análise
-        // abre vazia e o avaliador usa o "pré-marcar por exemplo" quando quiser.
+        // Sem versão salva, a análise abre com a pré-anotação da imagem (anotações prontas
+        // importadas pelo gestor, YOLO/LabelMe), tracejada; senão, vazia. O avaliador ainda
+        // pode usar o "pré-marcar por exemplo" quando quiser.
         const [url, history] = await Promise.all([
           imageUrlOf(res.image.image_version_id).catch(() => null),
           repo().loadHistory(analysis.id).catch(() => analysis.history),
@@ -208,7 +212,9 @@ export const useEditorStore = create<EditorState>()((set, get) => {
         useAppStore.setState((s) => ({ analyses: s.analyses.map((a) => (a.id === analysis.id ? { ...a, history } : a)) }));
         set({
           imageUrl: url,
-          marks: (res.latest_version?.marks as unknown as AnnotationMark[] | undefined) ?? [],
+          marks: res.latest_version
+            ? (res.latest_version.marks as unknown as AnnotationMark[])
+            : asSuggestions((res.pre_annotation as unknown as AnnotationMark[] | null) ?? []),
           observation: res.latest_version?.observation ?? '',
           activeVersion: res.analysis.current_version,
           readOnly: res.analysis.read_only,

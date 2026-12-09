@@ -1,5 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { Download, FileImage, Palette, Pencil, Trash2, Upload } from 'lucide-react-native';
+import type { DocumentPickerAsset } from 'expo-document-picker';
+import { Download, FileImage, FileText, Palette, Pencil, Trash2, Upload } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
@@ -19,10 +20,12 @@ import {
   updateLocalProject,
 } from '@/data/local/localData';
 import { ClassesManager } from '@/features/classes/ClassesManager';
+import { AnnotationImportPanel } from '@/features/importacao/AnnotationImportPanel';
+import { type AnnotationImport, preAnnotationFor } from '@/features/importacao/annotationImportState';
 import { saveTextFile } from '@/services/download';
 import { pickImages } from '@/services/files';
 import { useAppStore } from '@/state/appStore';
-import { countByClass, totalOf } from '@/utils/classes';
+import { countByClass, DEFAULT_LABELS, sortLabels, totalOf } from '@/utils/classes';
 
 type Filter = 'todas' | 'pendentes' | 'finalizadas';
 
@@ -45,6 +48,11 @@ export default function LocalProjectScreen() {
   const [progress, setProgress] = useState<string | null>(null);
   const [report, setReport] = useState<LocalImportReport | null>(null);
   const [classesOpen, setClassesOpen] = useState(false);
+  // Importar com anotações prontas (YOLO/LabelMe), que entram como pré-anotação.
+  const [withAnnotationsOpen, setWithAnnotationsOpen] = useState(false);
+  const [annImages, setAnnImages] = useState<DocumentPickerAsset[]>([]);
+  const [annotations, setAnnotations] = useState<AnnotationImport | null>(null);
+  const labels = useAppStore((s) => s.labelsByProject[projectId ?? ''] ?? DEFAULT_LABELS);
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -61,17 +69,29 @@ export default function LocalProjectScreen() {
   const importImages = async () => {
     const assets = await pickImages();
     if (!assets.length) return;
+    await runImport(assets);
+  };
+
+  const importWithAnnotations = async () => {
+    const ann = annotations;
+    setWithAnnotationsOpen(false);
+    await runImport(annImages, ann ? (name) => preAnnotationFor(ann, name) : undefined);
+    setAnnImages([]);
+    setAnnotations(null);
+  };
+
+  const runImport = async (assets: DocumentPickerAsset[], preFor?: (name: string) => import('@/types').AnnotationMark[] | null) => {
     setReport(null);
     setProgress('Lendo as imagens...');
     try {
-      const result = await importLocalImages(project.id, assets, (done, total, file) => setProgress(`Importada ${done} de ${total}: ${file}`));
+      const result = await importLocalImages(project.id, assets, (done, total, file) => setProgress(`Importada ${done} de ${total}: ${file}`), undefined, preFor);
       setReport(result);
       await refresh();
       const problems = result.duplicates.length + result.rejected.length;
       showToast(
         problems
           ? `${result.imported.length} importada(s), ${result.duplicates.length} repetida(s), ${result.rejected.length} recusada(s).`
-          : `${result.imported.length} imagem(ns) importada(s).`,
+          : `${result.imported.length} imagem(ns) importada(s)${result.preAnnotated ? `, ${result.preAnnotated} com anotações` : ''}.`,
         problems ? 'warning' : 'success',
       );
     } catch (e) {
@@ -124,6 +144,7 @@ export default function LocalProjectScreen() {
         actions={
           <>
             <Button label="Importar imagens" icon={Upload} onPress={importImages} loading={!!progress} />
+            <Button label="Importar com anotações" icon={FileText} variant="outline" onPress={() => setWithAnnotationsOpen(true)} disabled={!!progress} />
             <Button label="Classes" icon={Palette} variant="outline" onPress={() => setClassesOpen(true)} />
             <Button label="Exportar CSV" icon={Download} variant="outline" disabled={!images.length} onPress={() => exportFile('csv')} />
             <Button label="Exportar JSON" icon={Download} variant="outline" disabled={!images.length} onPress={() => exportFile('json')} />
@@ -201,6 +222,36 @@ export default function LocalProjectScreen() {
           })}
         </Grid>
       )}
+
+      <Dialog
+        visible={withAnnotationsOpen}
+        onClose={() => setWithAnnotationsOpen(false)}
+        title="Importar imagens com anotações"
+        subtitle="As anotações prontas entram tracejadas: você confere, corrige ou apaga cada uma."
+        maxWidth={640}
+        footer={
+          <>
+            <Button label="Cancelar" variant="neutral" onPress={() => setWithAnnotationsOpen(false)} />
+            <Button label="Importar" disabled={!annImages.length} onPress={importWithAnnotations} />
+          </>
+        }
+      >
+        <Button
+          label={annImages.length ? `${annImages.length} imagem(ns) selecionada(s) · trocar` : 'Selecionar imagens'}
+          icon={Upload}
+          variant="outline"
+          onPress={async () => {
+            const assets = await pickImages();
+            if (assets.length) setAnnImages(assets);
+          }}
+        />
+        <AnnotationImportPanel
+          labels={sortLabels(labels).filter((l) => l.isActive)}
+          imageNames={annImages.map((a) => a.name)}
+          value={annotations}
+          onChange={setAnnotations}
+        />
+      </Dialog>
 
       <Dialog visible={classesOpen} onClose={() => setClassesOpen(false)} title="Classes do projeto" maxWidth={760}>
         <ClassesManager projectId={project.id} />

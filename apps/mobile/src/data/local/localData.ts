@@ -10,7 +10,7 @@ import { forgetImageUrl, imageUrl } from '@/data/local/localRepo';
 import type { RoleData } from '@/data/repo';
 import { env } from '@/config/env';
 import { readAssetBytes } from '@/services/files';
-import type { EvaluatorAnalysis, ImageItem, User } from '@/types';
+import type { AnnotationMark, EvaluatorAnalysis, ImageItem, User } from '@/types';
 import { countByClass, DEFAULT_LABELS, generateCsvExport, generateLabelmeJson, keyFromName, type ProjectLabel, sortLabels } from '@/utils/classes';
 import { ImageFormatError, inspectImage } from '@/utils/imageMetadata';
 
@@ -199,6 +199,8 @@ export interface LocalImportReport {
   imported: string[];
   duplicates: string[];
   rejected: { filename: string; reason: string }[];
+  /** Imagens que entraram com anotações prontas (pré-anotação). */
+  preAnnotated?: number;
 }
 
 /** JPG e PNG (o navegador não exibe TIFF). Recusa duplicadas pelo SHA-256 no projeto. */
@@ -207,6 +209,7 @@ export async function importLocalImages(
   assets: Pick<DocumentPickerAsset, 'name' | 'size' | 'uri' | 'file' | 'mimeType'>[],
   onProgress?: (done: number, total: number, name: string) => void,
   readBytes: (asset: DocumentPickerAsset) => Promise<Uint8Array> = readAssetBytes,
+  preAnnotationFor?: (fileName: string) => AnnotationMark[] | null,
 ): Promise<LocalImportReport> {
   const db = localStore();
   const project = await db.get<LocalProject>('projects', projectId);
@@ -242,6 +245,11 @@ export async function importLocalImages(
           blob: new Blob([bytes], { type: info.mimeType }),
           createdAt: now(),
         };
+        const pre = preAnnotationFor?.(asset.name);
+        if (pre?.length) {
+          img.preAnnotation = pre;
+          report.preAnnotated = (report.preAnnotated ?? 0) + 1;
+        }
         await db.put('images', img);
         await db.put<LocalAnalysis>('analyses', {
           id: img.id,

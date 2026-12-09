@@ -91,7 +91,7 @@ export interface UploadOptions {
   /** O projeto mantém os metadados das imagens (projects.keep_metadata): o arquivo vai como está. */
   keepMetadata?: boolean;
   /** Depois do registro no banco: usado para calcular e gravar a pré-anotação (D10). */
-  onRegistered?: (imageVersionId: string, bytes: Uint8Array<ArrayBuffer>, mimeType: string) => Promise<void>;
+  onRegistered?: (imageVersionId: string, bytes: Uint8Array<ArrayBuffer>, mimeType: string, fileName: string) => Promise<void>;
   /** Chamado após cada arquivo, para a barra de progresso. */
   onProgress?: (done: number, total: number, fileName: string) => void;
 }
@@ -192,9 +192,9 @@ async function uploadOne(asset: DocumentPickerAsset, options: UploadOptions): Pr
 
   if (registered.ok) {
     try {
-      await options.onRegistered?.(registered.image_version_id, image.bytes, image.mimeType);
+      await options.onRegistered?.(registered.image_version_id, image.bytes, image.mimeType, asset.name);
     } catch {
-      // a pré-anotação é opcional: a imagem já está registrada
+      // a pré-anotação é opcional: a imagem já está registrada (quem chama conta as falhas)
     }
     return { status: 'uploaded', code: registered.code, hadMetadata };
   }

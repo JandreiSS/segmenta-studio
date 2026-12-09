@@ -32,6 +32,8 @@ export interface LocalImage {
   sha256: string;
   blob: Blob;
   createdAt: string;
+  /** Anotações prontas importadas (YOLO/LabelMe): a análise abre com elas tracejadas. */
+  preAnnotation?: AnnotationMark[];
 }
 
 export interface LocalAnalysis {

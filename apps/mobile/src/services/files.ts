@@ -16,6 +16,18 @@ export async function pickImages(): Promise<DocumentPickerAsset[]> {
   return result.canceled ? [] : result.assets;
 }
 
+/** Arquivos de anotação (YOLO .txt, LabelMe .json) para importar como pré-anotação. */
+export async function pickAnnotationFiles(): Promise<DocumentPickerAsset[]> {
+  const result = await DocumentPicker.getDocumentAsync({
+    // Na web o tipo vira o "accept" do seletor: extensões garantem que .txt e .json apareçam.
+    type: Platform.OS === 'web' ? ['.txt', '.json', 'text/plain', 'application/json'] : ['text/plain', 'application/json'],
+    multiple: true,
+    copyToCacheDirectory: true,
+    base64: false,
+  });
+  return result.canceled ? [] : result.assets;
+}
+
 /** Lê o arquivo escolhido inteiro como bytes, na web e no celular. */
 export async function readAssetBytes(asset: DocumentPickerAsset): Promise<Uint8Array> {
   if (Platform.OS === 'web') {

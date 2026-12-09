@@ -62,7 +62,7 @@ it('pede URL de quarentena, envia o arquivo já higienizado e confirma no servid
   expect(mockInvoke).toHaveBeenNthCalledWith(2, 'r2-confirm-upload', {
     batch_id: 'lote-1', storage_key: CHAVE, organ: 'mama', optical_magnification: '40x', device: 'Chrome',
   });
-  expect(onRegistered).toHaveBeenCalledWith('ver-1', expect.any(Uint8Array), 'image/jpeg');
+  expect(onRegistered).toHaveBeenCalledWith('ver-1', expect.any(Uint8Array), 'image/jpeg', 'lamina.jpg');
   expect(report).toMatchObject({ uploaded: 1, uploadedCodes: ['LT01-0001'], sanitized: 1 });
 });
 

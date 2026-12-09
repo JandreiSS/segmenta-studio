@@ -14,10 +14,13 @@ import { Select } from '@/components/ui/Select';
 import { env } from '@/config/env';
 import type { DriveSyncResult } from '@/data/repo';
 import { ProjectPicker, useManagerScope } from '@/features/gestor/useManagerScope';
+import { AnnotationImportPanel } from '@/features/importacao/AnnotationImportPanel';
+import { type AnnotationImport, preAnnotationFor } from '@/features/importacao/annotationImportState';
 import { type FileMetadataReport, inspectAssets } from '@/services/cloudflare';
 import { pickImages } from '@/services/files';
 import { type UploadSummary, useAppStore } from '@/state/appStore';
 import { colors } from '@/theme/colors';
+import { DEFAULT_LABELS, sortLabels } from '@/utils/classes';
 import { driveFolderUrl } from '@/utils/drive';
 import { newRequestId, useSubmitOnce } from '@/utils/submitGuard';
 
@@ -49,6 +52,9 @@ export default function BatchesAndImagesScreen() {
   const [reports, setReports] = useState<FileMetadataReport[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
   const [summary, setSummary] = useState<UploadSummary | null>(null);
+  const [annotations, setAnnotations] = useState<AnnotationImport | null>(null);
+  const labels = useAppStore((s) => (project && s.labelsByProject[project.id]) || DEFAULT_LABELS);
+  const activeLabels = sortLabels(labels).filter((l) => l.isActive);
 
   const batchId = targetBatch ?? batches[0]?.id ?? null;
 
@@ -96,6 +102,7 @@ export default function BatchesAndImagesScreen() {
     setPicked([]);
     setReports([]);
     setSummary(null);
+    setAnnotations(null);
     setUploadOpen(true);
   };
 
@@ -111,9 +118,10 @@ export default function BatchesAndImagesScreen() {
 
   const upload = async () => {
     if (!batchId || !picked.length) return;
-    const result = await uploadImages(batchId, picked, setProgress);
+    const result = await uploadImages(batchId, picked, setProgress, annotations ? (name) => preAnnotationFor(annotations, name) : undefined);
     setSummary(result);
     setPicked([]);
+    setAnnotations(null);
     setReports([]);
     setProgress(null);
     // Duplicadas ou recusadas: alerta amarelo, não "concluído" (nem tudo entrou).
@@ -390,6 +398,10 @@ export default function BatchesAndImagesScreen() {
             </Text>
           ))}
 
+        {!summary ? (
+          <AnnotationImportPanel labels={activeLabels} imageNames={picked.map((a) => a.name)} value={annotations} onChange={setAnnotations} />
+        ) : null}
+
         {summary ? (
           <View className="gap-3 rounded-[12px] border border-line bg-surface-subtle p-4">
             <View className="flex-row items-center gap-2">
@@ -401,6 +413,12 @@ export default function BatchesAndImagesScreen() {
               <SummaryBox value={summary.duplicates.length} label="Duplicadas" />
               <SummaryBox value={summary.rejected.length} label="Recusadas" />
             </View>
+            {summary.preAnnotated ? (
+              <Text className="font-sans text-[12px] text-ink">{summary.preAnnotated} imagem(ns) com pré-anotação importada.</Text>
+            ) : null}
+            {summary.preAnnotationFailed.map((f) => (
+              <Text key={f.filename} className="font-sans text-[12px] text-danger">• {f.filename}: pré-anotação não gravada ({f.reason})</Text>
+            ))}
             {summary.sanitized ? (
               <Text className="font-sans text-[12px] text-ink-muted">{summary.sanitized} arquivo(s) tiveram metadados removidos.</Text>
             ) : null}

@@ -82,7 +82,7 @@ export async function openAnalysis(analysisId: string): Promise<OpenAnalysisResu
           content_sha256: '',
         }
       : null,
-    pre_annotation: null,
+    pre_annotation: (img.preAnnotation ?? null) as OpenAnalysisResult['pre_annotation'],
   };
 }
 

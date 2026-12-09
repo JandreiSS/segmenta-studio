@@ -56,6 +56,10 @@ export interface UploadSummary {
   duplicates: string[];
   rejected: { filename: string; reason: string }[];
   sanitized: number;
+  /** Imagens que receberam a pré-anotação importada (YOLO/LabelMe). */
+  preAnnotated: number;
+  /** Imagens cuja pré-anotação não foi gravada (a imagem entrou). */
+  preAnnotationFailed: { filename: string; reason: string }[];
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Erro inesperado.');
@@ -140,7 +144,13 @@ interface AppState {
   /** `requestId`: chave gerada ao abrir o formulário; reenviar com a mesma chave não duplica. */
   createBatch: (projectId: string, name: string, evaluatorsPerImage: number, description: string, requestId: string) => Promise<Result>;
   /** Higieniza, calcula o SHA-256 e envia ao R2 (com conferência no servidor). */
-  uploadImages: (batchId: string, assets: DocumentPickerAsset[], onProgress?: (text: string) => void) => Promise<UploadSummary>;
+  uploadImages: (
+    batchId: string,
+    assets: DocumentPickerAsset[],
+    onProgress?: (text: string) => void,
+    /** Anotações prontas: devolve a pré-anotação de cada arquivo de imagem (ou null). */
+    preAnnotationFor?: (fileName: string) => AnnotationMark[] | null,
+  ) => Promise<UploadSummary>;
   assignEvaluators: (imageIds: string[], evaluatorIds: string[]) => Promise<Result<{ created: number }>>;
 
   // Admin (RF-04, RF-06, RF-07, RF-09)
@@ -426,14 +436,29 @@ export const useAppStore = create<AppState>()((set, get) => {
       return remote(() => repo.createBatch(projectId, name.trim(), evaluatorsPerImage, description.trim(), requestId));
     },
 
-    uploadImages: async (batchId, assets, onProgress) => {
+    uploadImages: async (batchId, assets, onProgress, preAnnotationFor) => {
       // R2 (quarentena) + r2-confirm-upload. A pré-anotação por cor (só Ki-67) saiu:
       // agora é o "pré-marcar por exemplo", feito pelo avaliador na tela de anotação.
+      let preAnnotated = 0;
+      const preAnnotationFailed: UploadSummary['preAnnotationFailed'] = [];
       const batch = get().batches.find((b) => b.id === batchId);
       const project = get().projects.find((p) => p.id === batch?.projectId);
       const report = await uploadImagesToBatch(assets, {
         batchId,
         keepMetadata: project?.keepMetadata === true,
+        onRegistered: preAnnotationFor
+          ? async (imageVersionId, _bytes, _mime, fileName) => {
+              const marks = preAnnotationFor(fileName);
+              if (!marks) return;
+              try {
+                const res = await repo.setPreAnnotation(imageVersionId, marks);
+                if (res.ok) preAnnotated++;
+                else preAnnotationFailed.push({ filename: fileName, reason: 'Sem permissão para gravar a pré-anotação.' });
+              } catch (e) {
+                preAnnotationFailed.push({ filename: fileName, reason: errorText(e) });
+              }
+            }
+          : undefined,
         onProgress: (done, total, name) => onProgress?.(`Enviado ${done} de ${total}: ${name}`),
       });
       await get().refresh();
@@ -442,6 +467,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         duplicates: report.duplicateFiles.map((d) => d.existingCode ?? d.filename),
         rejected: report.rejected,
         sanitized: report.sanitized,
+        preAnnotated,
+        preAnnotationFailed,
       };
     },
 
