@@ -1,8 +1,8 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import type { DocumentPickerAsset } from 'expo-document-picker';
-import { Download, FileImage, FileText, Palette, Pencil, Trash2, Upload } from 'lucide-react-native';
+import { Braces, Download, FileImage, Palette, Pencil, Sheet, Trash2, Upload } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Badge, type BadgeTone, Callout, Card, EmptyState, PageHeader } from '@/components/ui/Card';
@@ -25,6 +25,7 @@ import { type AnnotationImport, preAnnotationFor } from '@/features/importacao/a
 import { saveTextFile } from '@/services/download';
 import { pickImages } from '@/services/files';
 import { useAppStore } from '@/state/appStore';
+import { colors } from '@/theme/colors';
 import { countByClass, DEFAULT_LABELS, sortLabels, totalOf } from '@/utils/classes';
 
 type Filter = 'todas' | 'pendentes' | 'finalizadas';
@@ -48,8 +49,9 @@ export default function LocalProjectScreen() {
   const [progress, setProgress] = useState<string | null>(null);
   const [report, setReport] = useState<LocalImportReport | null>(null);
   const [classesOpen, setClassesOpen] = useState(false);
-  // Importar com anotações prontas (YOLO/LabelMe), que entram como pré-anotação.
-  const [withAnnotationsOpen, setWithAnnotationsOpen] = useState(false);
+  // Importar: imagens e, opcionalmente, anotações prontas (YOLO/LabelMe) como pré-anotação.
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [annImages, setAnnImages] = useState<DocumentPickerAsset[]>([]);
   const [annotations, setAnnotations] = useState<AnnotationImport | null>(null);
   const labels = useAppStore((s) => s.labelsByProject[projectId ?? ''] ?? DEFAULT_LABELS);
@@ -66,15 +68,15 @@ export default function LocalProjectScreen() {
 
   if (!project) return <Redirect href="/local" />;
 
-  const importImages = async () => {
-    const assets = await pickImages();
-    if (!assets.length) return;
-    await runImport(assets);
+  const closeImport = () => {
+    setImportOpen(false);
+    setAnnImages([]);
+    setAnnotations(null);
   };
 
-  const importWithAnnotations = async () => {
+  const importSelected = async () => {
     const ann = annotations;
-    setWithAnnotationsOpen(false);
+    setImportOpen(false);
     await runImport(annImages, ann ? (name) => preAnnotationFor(ann, name) : undefined);
     setAnnImages([]);
     setAnnotations(null);
@@ -102,6 +104,7 @@ export default function LocalProjectScreen() {
   };
 
   const exportFile = async (kind: 'csv' | 'json') => {
+    setExportOpen(false);
     try {
       const file = kind === 'csv' ? await exportProjectCsv(project.id) : await exportProjectJson(project.id);
       await saveTextFile(file.name, file.content, kind === 'csv' ? 'text/csv' : 'application/json');
@@ -143,11 +146,9 @@ export default function LocalProjectScreen() {
         description={project.description || 'Projeto guardado neste computador.'}
         actions={
           <>
-            <Button label="Importar imagens" icon={Upload} onPress={importImages} loading={!!progress} />
-            <Button label="Importar com anotações" icon={FileText} variant="outline" onPress={() => setWithAnnotationsOpen(true)} disabled={!!progress} />
+            <Button label="Importar" icon={Upload} onPress={() => setImportOpen(true)} loading={!!progress} />
+            <Button label="Exportar" icon={Download} variant="outline" disabled={!images.length} onPress={() => setExportOpen(true)} />
             <Button label="Classes" icon={Palette} variant="outline" onPress={() => setClassesOpen(true)} />
-            <Button label="Exportar CSV" icon={Download} variant="outline" disabled={!images.length} onPress={() => exportFile('csv')} />
-            <Button label="Exportar JSON" icon={Download} variant="outline" disabled={!images.length} onPress={() => exportFile('json')} />
             <Button
               label="Editar"
               icon={Pencil}
@@ -158,7 +159,7 @@ export default function LocalProjectScreen() {
                 setEditOpen(true);
               }}
             />
-            <Button label="Apagar projeto" icon={Trash2} variant="danger" onPress={() => setConfirm({ kind: 'project' })} />
+            <Button label="Apagar" icon={Trash2} variant="danger" onPress={() => setConfirm({ kind: 'project' })} />
           </>
         }
       />
@@ -224,15 +225,15 @@ export default function LocalProjectScreen() {
       )}
 
       <Dialog
-        visible={withAnnotationsOpen}
-        onClose={() => setWithAnnotationsOpen(false)}
-        title="Importar imagens com anotações"
-        subtitle="As anotações prontas entram tracejadas: você confere, corrige ou apaga cada uma."
+        visible={importOpen}
+        onClose={closeImport}
+        title="Importar imagens"
+        subtitle="JPG ou PNG. As imagens ficam só neste computador."
         maxWidth={640}
         footer={
           <>
-            <Button label="Cancelar" variant="neutral" onPress={() => setWithAnnotationsOpen(false)} />
-            <Button label="Importar" disabled={!annImages.length} onPress={importWithAnnotations} />
+            <Button label="Cancelar" variant="neutral" onPress={closeImport} />
+            <Button label="Importar" disabled={!annImages.length} onPress={importSelected} />
           </>
         }
       >
@@ -250,6 +251,21 @@ export default function LocalProjectScreen() {
           imageNames={annImages.map((a) => a.name)}
           value={annotations}
           onChange={setAnnotations}
+        />
+      </Dialog>
+
+      <Dialog visible={exportOpen} onClose={() => setExportOpen(false)} title="Exportar" subtitle={project.name} maxWidth={520}>
+        <ExportOption
+          icon={Sheet}
+          title="Planilha (CSV)"
+          description="Uma linha por imagem, com a contagem de cada classe. Abre no Excel."
+          onPress={() => exportFile('csv')}
+        />
+        <ExportOption
+          icon={Braces}
+          title="Marcações completas (JSON)"
+          description="Todas as marcações com as coordenadas, para guardar uma cópia ou usar em outro programa."
+          onPress={() => exportFile('json')}
         />
       </Dialog>
 
@@ -291,5 +307,29 @@ export default function LocalProjectScreen() {
         <Text className="font-sans text-[13px] text-ink-muted">Se quiser guardar uma cópia, exporte o JSON antes.</Text>
       </Dialog>
     </Screen>
+  );
+}
+
+function ExportOption({ icon: Icon, title, description, onPress }: {
+  icon: typeof Sheet;
+  title: string;
+  description: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      className="flex-row items-center gap-3 rounded-[12px] border border-line bg-white p-4 web:hover:border-primary web:hover:bg-surface-alt"
+    >
+      <View className="h-10 w-10 items-center justify-center rounded-full bg-surface-alt">
+        <Icon size={18} color={colors.primary} />
+      </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="font-sans-bold text-[14px] text-ink">{title}</Text>
+        <Text className="font-sans text-[12px] leading-[17px] text-ink-muted">{description}</Text>
+      </View>
+      <Download size={16} color={colors.inkMuted} />
+    </Pressable>
   );
 }
