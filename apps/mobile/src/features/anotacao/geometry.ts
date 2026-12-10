@@ -95,6 +95,25 @@ export function hitTest(frame: Frame, vp: Viewport, marks: AnnotationMark[], sx:
   return null;
 }
 
+/**
+ * Seleção por área: marcações que tocam o retângulo (em % da imagem). Ponto: dentro;
+ * caixa: se cruza; polígono: centro ou algum vértice dentro.
+ */
+export function marksInRect(marks: AnnotationMark[], r: { x1: number; y1: number; x2: number; y2: number }): string[] {
+  const x1 = Math.min(r.x1, r.x2);
+  const x2 = Math.max(r.x1, r.x2);
+  const y1 = Math.min(r.y1, r.y2);
+  const y2 = Math.max(r.y1, r.y2);
+  const inside = (x: number, y: number) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
+  return marks
+    .filter((m) => {
+      if (m.type === 'box') return m.x <= x2 && m.x + (m.width ?? 0) >= x1 && m.y <= y2 && m.y + (m.height ?? 0) >= y1;
+      if (m.type === 'polygon') return inside(m.x, m.y) || !!m.points?.some((p) => inside(p.x, p.y));
+      return inside(m.x, m.y);
+    })
+    .map((m) => m.id);
+}
+
 /** Desloca uma marcação inteira (em %), sem sair da imagem. */
 export function moveMark(mark: AnnotationMark, dx: number, dy: number): AnnotationMark {
   if (mark.type === 'polygon' && mark.points) {

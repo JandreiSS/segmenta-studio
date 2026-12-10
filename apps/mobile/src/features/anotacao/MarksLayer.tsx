@@ -22,6 +22,8 @@ interface MarksLayerProps {
   viewport: Viewport;
   marks: AnnotationMark[];
   selectedId?: string | null;
+  /** Seleção múltipla. */
+  selectedIds?: string[];
   /** Cor de contorno por camada (comparação A/B/C). */
   tint?: string;
   showGrid?: boolean;
@@ -49,9 +51,10 @@ const HL_SELECTED = '#22d3ee'; // seleção no modo destaque (anel ciano por for
 const HALO_DARK = { stroke: '#000', strokeOpacity: 0.5, strokeWidth: 6.5 } as const;
 const HALO_LIGHT = { stroke: '#fff', strokeOpacity: 0.95, strokeWidth: 4.5 } as const;
 
-function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS, showHandles, highlight }: MarksLayerProps) {
+function MarksLayerBase({ frame, viewport, marks, selectedId, selectedIds, tint, showGrid, darkBackground, draftPolygon, draftBox, heat, pointRadius = 7, labels = DEFAULT_LABELS, showHandles, highlight }: MarksLayerProps) {
   const rect = imageRect(frame, viewport);
   const r = pointRadius;
+  const many = selectedIds?.length ? new Set(selectedIds) : null;
   const gridLines: React.ReactNode[] = [];
   if (showGrid && rect.width > 0) {
     // grade de contagem a cada 10% da imagem
@@ -75,7 +78,7 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
         const label = labelOf(labels, m.label);
         const color = label.color;
         const stroke = tint ?? color;
-        const selected = m.id === selectedId;
+        const selected = m.id === selectedId || !!many?.has(m.id);
         const dashed = m.isAutoSuggested;
         if (highlight && m.type === 'box') {
           const a = toScreen(frame, viewport, m.x, m.y);
@@ -97,7 +100,7 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
               <Polygon points={pts} fill="none" {...HALO_DARK} strokeWidth={selected ? 9 : HALO_DARK.strokeWidth} stroke={selected ? HL_SELECTED : '#000'} strokeOpacity={selected ? 1 : HALO_DARK.strokeOpacity} />
               <Polygon points={pts} fill="none" {...HALO_LIGHT} />
               <Polygon points={pts} fill={color} fillOpacity={0.12} stroke={color} strokeWidth={2.5} strokeDasharray={dashed ? '4 3' : undefined} />
-              {selected && showHandles
+              {m.id === selectedId && showHandles
                 ? m.points.map((q, i) => {
                     const s = toScreen(frame, viewport, q.x, q.y);
                     return <Rect key={`v${i}`} x={s.x - 4.5} y={s.y - 4.5} width={9} height={9} fill="#fff" stroke="#0e7490" strokeWidth={1.5} />;
@@ -125,7 +128,7 @@ function MarksLayerBase({ frame, viewport, marks, selectedId, tint, showGrid, da
           return (
             <G key={m.id}>
               <Polygon points={pts} fill={color} fillOpacity={selected ? 0.4 : 0.3} stroke={selected ? '#fbbf24' : stroke} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray={dashed ? '4 3' : undefined} />
-              {selected && showHandles ? (
+              {m.id === selectedId && showHandles ? (
                 <>
                   {midpoints(m.points).map((q, i) => {
                     const s = toScreen(frame, viewport, q.x, q.y);

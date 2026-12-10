@@ -5,12 +5,14 @@
  *  - Ponto: toque/clique marca; segurar e arrastar mostra a lupa 2,5x e solta no lugar certo.
  *  - Caixa: arrastar desenha; um toque simples cria uma caixa padrão.
  *  - Polígono: toques sucessivos criam vértices; tocar no 1º vértice (ou "Concluir") fecha, com 3 ou mais.
- *  - Mover/Selecionar: arrastar uma marcação a move; arrastar o fundo move a imagem; toque abre o menu.
+ *  - Selecionar: arrastar uma marcação a move (o grupo, se estiver na seleção múltipla); arrastar o
+ *    fundo desenha a área de seleção; Shift+clique soma ou tira; toque abre o menu.
  *  - Segmentar (web): um clique segmenta a região sob o cursor (polígono editável); arrastar move a imagem.
  *  - Polígono selecionado: arrastar um vértice o move; arrastar o meio de uma borda cria um vértice;
  *    dois toques num vértice o removem (mínimo de 3).
  *  - Toque longo (ou clique direito na web) sobre uma marcação abre o menu: trocar label, aceitar, excluir.
- *  - Dois dedos: pinça dá zoom e o arrasto move. Web: roda do mouse dá zoom; espaço/Alt + arrastar move.
+ *  - Dois dedos: pinça dá zoom e o arrasto move. Web: roda do mouse dá zoom; clicar na
+ *    rodinha e arrastar (em qualquer ferramenta) ou espaço/Alt + arrastar move a imagem.
  */
 import { Image } from 'expo-image';
 import { Check, X } from 'lucide-react-native';
@@ -21,6 +23,7 @@ import {
   type Frame,
   hitTest,
   imageRect,
+  marksInRect,
   moveMark,
   roundPct,
   toImagePct,
@@ -47,6 +50,8 @@ interface Props {
   tool: Tool;
   activeLabel: MarkLabel;
   selectedId: string | null;
+  /** Várias marcações selecionadas (área no modo Selecionar ou Shift+clique). */
+  selectedIds?: string[];
   readOnly?: boolean;
   darkBackground?: boolean;
   showGrid?: boolean;
@@ -55,6 +60,10 @@ interface Props {
   onAddMark: (mark: Omit<AnnotationMark, 'id' | 'createdAt' | 'isAutoSuggested'>) => void;
   onReplaceMark: (mark: AnnotationMark) => void;
   onSelect: (id: string | null) => void;
+  /** Seleção por área (ou Shift+clique, com add): marca várias de uma vez. */
+  onSelectMany?: (ids: string[], add: boolean) => void;
+  /** Arrastar um grupo selecionado: todas mudam juntas, num passo do desfazer. */
+  onReplaceMarks?: (marks: AnnotationMark[]) => void;
   /** Abre o menu da marcação na posição (x, y) da tela, relativa ao canvas. */
   onMarkMenu: (id: string, x: number, y: number) => void;
   onZoomChange?: (zoom: number) => void;
@@ -64,7 +73,7 @@ interface Props {
   labels?: ProjectLabel[];
 }
 
-type Mode = 'none' | 'pan' | 'pinch' | 'point' | 'box' | 'polygon' | 'move' | 'segment' | 'vertex';
+type Mode = 'none' | 'pan' | 'pinch' | 'point' | 'box' | 'polygon' | 'move' | 'segment' | 'vertex' | 'marquee';
 
 const TAP_SLOP = 6;
 const LONG_PRESS_MS = 500;
@@ -79,19 +88,21 @@ function selectedPolygonHandle(p: Props, f: Frame, vp: Viewport, pt: { x: number
 }
 
 export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function AnnotationCanvas(props, ref) {
-  const { uri, imageWidth, imageHeight, marks, selectedId, darkBackground, showGrid, tool, labels, highlight } = props;
+  const { uri, imageWidth, imageHeight, marks, selectedId, selectedIds, darkBackground, showGrid, tool, labels, highlight } = props;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewport, setViewport] = useState<Viewport>({ zoom: 1, panX: 0, panY: 0 });
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null);
   const [draftBox, setDraftBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [draftPolygon, setDraftPolygon] = useState<{ x: number; y: number }[]>([]);
-  const [dragging, setDragging] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  const [dragging, setDragging] = useState<{ ids: string[]; dx: number; dy: number } | null>(null);
+  // Área de seleção em andamento (coordenadas da tela, relativas ao canvas).
+  const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   // Edição de vértice em andamento: os pontos do polígono enquanto o dedo/mouse arrasta.
   const [vertexDrag, setVertexDrag] = useState<{ id: string; points: { x: number; y: number }[] } | null>(null);
 
   const viewRef = useRef<ComponentRef<typeof View>>(null);
   const origin = useRef({ x: 0, y: 0 });
-  const modifier = useRef({ pan: false });
+  const modifier = useRef({ pan: false, shift: false });
   const frame: Frame = { viewW: size.w, viewH: size.h, imageW: imageWidth, imageH: imageHeight };
 
   // Os callbacks do PanResponder são criados uma vez: leem sempre o estado mais recente daqui.
@@ -127,6 +138,8 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
     startDist: 0,
     startMid: { x: 0, y: 0 },
     markId: null as string | null,
+    /** Marcações arrastadas juntas (a seleção múltipla). */
+    group: [] as string[],
     handle: null as Handle | null,
     basePoints: [] as { x: number; y: number }[],
     lastTap: { at: 0, index: -1 },
@@ -152,6 +165,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
           s.moved = false;
           s.longPressed = false;
           s.markId = null;
+          s.group = [];
           clearTimeout(s.timer);
 
           const middleButton = (e.nativeEvent as unknown as { button?: number }).button === 1;
@@ -173,10 +187,21 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
           } else if (p.tool === 'segment') {
             s.mode = 'segment';
           } else if (p.tool === 'select') {
+            // Selecionar: arrastar no vazio desenha a área de seleção; numa marcação, move
+            // (o grupo todo, se ela fizer parte da seleção múltipla). Shift+clique soma/tira.
             const hit = hitTest(f, vp, p.marks, pt.x, pt.y);
-            s.mode = hit ? 'move' : 'pan';
-            s.markId = hit;
-            if (hit) p.onSelect(hit);
+            const group = p.selectedIds ?? [];
+            if (hit && modifier.current.shift && p.onSelectMany) {
+              s.mode = 'none';
+              p.onSelectMany([hit], true);
+            } else if (hit) {
+              s.mode = 'move';
+              s.markId = hit;
+              if (group.length > 1 && group.includes(hit)) s.group = group;
+              else p.onSelect(hit);
+            } else {
+              s.mode = p.onSelectMany ? 'marquee' : 'pan';
+            }
           } else {
             s.mode = p.tool === 'point' ? 'point' : p.tool === 'box' ? 'box' : 'polygon';
             if (s.mode === 'point') setLoupe(pt);
@@ -231,6 +256,9 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             case 'point':
               setLoupe(pt);
               break;
+            case 'marquee':
+              if (s.moved) setMarquee({ x1: s.start.x, y1: s.start.y, x2: pt.x, y2: pt.y });
+              break;
             case 'box': {
               const a = toImagePct(f, vp, s.start.x, s.start.y);
               const b = toImagePct(f, vp, pt.x, pt.y);
@@ -239,7 +267,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             }
             case 'move': {
               const r = imageRect(f, vp);
-              if (s.markId && s.moved) setDragging({ id: s.markId, dx: (gs.dx / r.width) * 100, dy: (gs.dy / r.height) * 100 });
+              if (s.markId && s.moved) setDragging({ ids: s.group.length ? s.group : [s.markId], dx: (gs.dx / r.width) * 100, dy: (gs.dy / r.height) * 100 });
               break;
             }
             case 'segment':
@@ -270,6 +298,23 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             case 'pan':
               if (!s.moved && p.tool === 'select') p.onSelect(null);
               break;
+            case 'marquee': {
+              setMarquee(null);
+              if (!s.moved) {
+                if (!modifier.current.shift) p.onSelect(null);
+                break;
+              }
+              const a = toImagePct(f, vp, s.start.x, s.start.y);
+              const ids = marksInRect(p.marks, { x1: a.x, y1: a.y, x2: pct.x, y2: pct.y });
+              if (modifier.current.shift) {
+                // Shift + área: soma à seleção (as que já estavam continuam).
+                const current = p.selectedIds?.length ? p.selectedIds : p.selectedId ? [p.selectedId] : [];
+                p.onSelectMany?.(ids.filter((id) => !current.includes(id)), true);
+              } else {
+                p.onSelectMany?.(ids, false);
+              }
+              break;
+            }
             case 'point': {
               const hit = !s.moved ? hitTest(f, vp, p.marks, pt.x, pt.y, 10) : null;
               if (hit) p.onSelect(hit); // tocar numa marcação existente seleciona, não duplica
@@ -319,10 +364,16 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             }
             case 'move': {
               const mark = p.marks.find((m) => m.id === s.markId);
-              if (mark && s.moved) {
-                const r = imageRect(f, vp);
-                p.onReplaceMark(moveMark(mark, (gs.dx / r.width) * 100, (gs.dy / r.height) * 100));
+              const r = imageRect(f, vp);
+              const dx = (gs.dx / r.width) * 100;
+              const dy = (gs.dy / r.height) * 100;
+              if (mark && s.moved && s.group.length > 1 && p.onReplaceMarks) {
+                const ids = new Set(s.group);
+                p.onReplaceMarks(p.marks.filter((m) => ids.has(m.id)).map((m) => moveMark(m, dx, dy)));
+              } else if (mark && s.moved) {
+                p.onReplaceMark(moveMark(mark, dx, dy));
               } else if (mark) {
+                if (s.group.length) p.onSelect(mark.id); // clique sem arrastar num item do grupo: só ele
                 p.onMarkMenu(mark.id, pt.x, pt.y);
               }
               setDragging(null);
@@ -338,12 +389,14 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
           setDraftBox(null);
           setDragging(null);
           setVertexDrag(null);
+          setMarquee(null);
         },
       }),
     [],
   );
 
-  // Web: roda do mouse = zoom no cursor; clique direito = menu; espaço/Alt seguram o modo "mover imagem".
+  // Web: roda do mouse = zoom no cursor; clique na rodinha e arrastar = mover a imagem (em qualquer
+  // ferramenta); clique direito = menu; espaço/Alt seguram o modo "mover imagem"; Shift soma à seleção.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const node = viewRef.current as unknown as HTMLElement | null;
@@ -366,7 +419,30 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
         p.onMarkMenu(hit, x, y);
       }
     };
+    // Botão do meio: o React Native Web só repassa o botão principal, então o arrasto é tratado aqui.
+    let middle: { x: number; y: number; vp: Viewport } | null = null;
+    const onMiddleMove = (ev: MouseEvent) => {
+      if (!middle) return;
+      const start = middle;
+      setViewport({ ...start.vp, panX: start.vp.panX + ev.clientX - start.x, panY: start.vp.panY + ev.clientY - start.y });
+    };
+    const onMiddleUp = (ev: MouseEvent) => {
+      if (ev.button !== 1) return;
+      middle = null;
+      node.style.cursor = '';
+      window.removeEventListener('mousemove', onMiddleMove);
+      window.removeEventListener('mouseup', onMiddleUp);
+    };
+    const onMouseDown = (ev: MouseEvent) => {
+      if (ev.button !== 1) return;
+      ev.preventDefault(); // sem a rolagem automática do navegador
+      middle = { x: ev.clientX, y: ev.clientY, vp: latest.current.viewport };
+      node.style.cursor = 'grabbing';
+      window.addEventListener('mousemove', onMiddleMove);
+      window.addEventListener('mouseup', onMiddleUp);
+    };
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Shift') modifier.current.shift = ev.type === 'keydown';
       if (ev.key === ' ' || ev.key === 'Alt') {
         const target = ev.target as HTMLElement | null;
         if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
@@ -374,12 +450,19 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
         if (ev.key === ' ') ev.preventDefault();
       }
     };
+    const onBlur = () => (modifier.current = { pan: false, shift: false });
     node.addEventListener('wheel', onWheel, { passive: false });
+    node.addEventListener('mousedown', onMouseDown);
     node.addEventListener('contextmenu', onContext);
+    window.addEventListener('blur', onBlur);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
     return () => {
       node.removeEventListener('wheel', onWheel);
+      node.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMiddleMove);
+      window.removeEventListener('mouseup', onMiddleUp);
+      window.removeEventListener('blur', onBlur);
       node.removeEventListener('contextmenu', onContext);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
@@ -387,8 +470,9 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
   }, []);
 
   const rect = imageRect(frame, viewport);
+  const draggingIds = dragging ? new Set(dragging.ids) : null;
   const shownMarks = dragging
-    ? marks.map((m) => (m.id === dragging.id ? moveMark(m, dragging.dx, dragging.dy) : m))
+    ? marks.map((m) => (draggingIds?.has(m.id) ? moveMark(m, dragging.dx, dragging.dy) : m))
     : vertexDrag
       ? marks.map((m) => (m.id === vertexDrag.id ? { ...m, points: vertexDrag.points } : m))
       : marks;
@@ -440,8 +524,21 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
             cachePolicy="none"
             style={{ position: 'absolute', left: rect.left, top: rect.top, width: rect.width, height: rect.height, opacity: 0.95 }}
           />
-          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} labels={labels} showHandles={editable} highlight={highlight} />
+          <MarksLayer frame={frame} viewport={viewport} marks={shownMarks} selectedId={selectedId} selectedIds={selectedIds} showGrid={showGrid} darkBackground={darkBackground} draftBox={draftBox} draftPolygon={draftPolygon} labels={labels} showHandles={editable} highlight={highlight} />
         </View>
+      ) : null}
+      {marquee ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: Math.min(marquee.x1, marquee.x2),
+            top: Math.min(marquee.y1, marquee.y2),
+            width: Math.abs(marquee.x2 - marquee.x1),
+            height: Math.abs(marquee.y2 - marquee.y1),
+          }}
+          className="border border-dashed border-cyan-300 bg-cyan-300/15"
+        />
       ) : null}
       {loupeView}
       {tool === 'polygon' && draftPolygon.length > 0 ? (

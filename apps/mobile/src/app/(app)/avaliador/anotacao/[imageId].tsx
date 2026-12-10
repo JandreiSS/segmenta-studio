@@ -15,6 +15,7 @@ import {
   Trash2,
   Undo2,
   Wand,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react-native';
@@ -181,7 +182,9 @@ export default function AnnotationScreen() {
       else if (e.key === '+' || e.key === '=') canvas.current?.zoomBy(1.25);
       else if (e.key === '-') canvas.current?.zoomBy(0.8);
       else if (e.key === '0') canvas.current?.reset();
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selectedMarkIds.length) s.removeMarks(s.selectedMarkIds);
       else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selectedMarkId) s.removeMark(s.selectedMarkId);
+      else if (e.key === 'Escape' && (s.selectedMarkId || s.selectedMarkIds.length)) s.selectMark(null);
       else return;
       e.preventDefault();
     };
@@ -343,12 +346,15 @@ export default function AnnotationScreen() {
           tool={editor.tool}
           activeLabel={editor.activeLabel}
           selectedId={editor.selectedMarkId}
+          selectedIds={editor.selectedMarkIds}
           darkBackground={dark}
           showGrid={grid}
           highlight={highlight}
           onAddMark={editor.addMark}
           onReplaceMark={editor.replaceMark}
           onSelect={editor.selectMark}
+          onSelectMany={editor.selectMarks}
+          onReplaceMarks={editor.replaceMarks}
           onMarkMenu={(id, x, y) => setMenu({ id, x, y })}
           onZoomChange={setZoom}
           onSegment={segment}
@@ -372,6 +378,54 @@ export default function AnnotationScreen() {
                   </Text>
                 </Pressable>
               ))}
+            </View>
+          </View>
+        ) : null}
+
+        {/* Várias marcações selecionadas: trocar a classe, aceitar ou excluir todas de uma vez */}
+        {editor.selectedMarkIds.length > 1 && !editor.readOnly ? (
+          <View className="absolute left-0 right-0 top-14 z-30 items-center" pointerEvents="box-none">
+            <View className="max-w-[94%] flex-row flex-wrap items-center justify-center gap-1.5 rounded-[14px] border border-line bg-white/95 px-3 py-1.5 shadow-md">
+              <Text className="font-sans-bold text-[12px] text-ink">{editor.selectedMarkIds.length} selecionadas</Text>
+              <View className="mx-1 h-5 w-px bg-line" />
+              {activeLabels.slice(0, 8).map((l) => (
+                <Pressable
+                  key={l.key}
+                  onPress={() => editor.setMarksLabel(editor.selectedMarkIds, l.key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Trocar as selecionadas para ${l.name}`}
+                  // @ts-expect-error title só existe na web (dica ao passar o mouse)
+                  title={`Trocar para ${l.name}`}
+                  className="min-h-7 flex-row items-center gap-1.5 rounded-full px-2.5 web:hover:bg-surface-alt"
+                >
+                  <View style={{ backgroundColor: l.color }} className="h-2.5 w-2.5 rounded-full" />
+                  <Text numberOfLines={1} className="max-w-[110px] font-sans-semibold text-[12px] text-ink">{l.name}</Text>
+                </Pressable>
+              ))}
+              {editor.marks.some((m) => m.isAutoSuggested && editor.selectedMarkIds.includes(m.id)) ? (
+                <Pressable
+                  onPress={() => {
+                    const ids = new Set(editor.selectedMarkIds);
+                    editor.replaceMarks(editor.marks.filter((m) => ids.has(m.id) && m.isAutoSuggested).map((m) => ({ ...m, isAutoSuggested: false })));
+                  }}
+                  accessibilityRole="button"
+                  className="min-h-7 flex-row items-center gap-1 rounded-full px-2.5 web:hover:bg-surface-alt"
+                >
+                  <CircleDot size={13} color="#047857" />
+                  <Text className="font-sans-semibold text-[12px] text-[#047857]">Aceitar</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => editor.removeMarks(editor.selectedMarkIds)}
+                accessibilityRole="button"
+                className="min-h-7 flex-row items-center gap-1 rounded-full px-2.5 web:hover:bg-danger-soft"
+              >
+                <Trash2 size={13} color={colors.danger} />
+                <Text className="font-sans-semibold text-[12px] text-danger">Excluir</Text>
+              </Pressable>
+              <Pressable onPress={() => editor.selectMark(null)} accessibilityLabel="Limpar seleção" className="min-h-7 justify-center rounded-full px-1.5 web:hover:bg-surface-alt">
+                <X size={15} color={colors.inkMuted} />
+              </Pressable>
             </View>
           </View>
         ) : null}

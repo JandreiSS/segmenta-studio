@@ -58,6 +58,8 @@ interface EditorState {
   /** Classes do projeto da análise aberta (R-24); as inativas só desenham marcações antigas. */
   labels: ProjectLabel[];
   selectedMarkId: string | null;
+  /** Seleção de várias marcações (área no modo Selecionar ou Shift+clique); vazia quando há uma só. */
+  selectedMarkIds: string[];
 
   load: (imageId: string) => Promise<void>;
   /** Classes mudaram no meio da anotação (uso local: a pessoa cria as próprias). */
@@ -65,6 +67,12 @@ interface EditorState {
   setTool: (tool: Tool) => void;
   setActiveLabel: (label: MarkLabel) => void;
   selectMark: (id: string | null) => void;
+  /** Seleciona várias; com add, soma à seleção atual (Shift), alternando as que já estavam. */
+  selectMarks: (ids: string[], add?: boolean) => void;
+  /** Várias marcações de uma vez, num passo só do desfazer. */
+  replaceMarks: (marks: AnnotationMark[]) => void;
+  setMarksLabel: (ids: string[], label: MarkLabel) => void;
+  removeMarks: (ids: string[]) => void;
   addMark: (mark: Omit<AnnotationMark, 'id' | 'createdAt' | 'isAutoSuggested'>) => void;
   replaceMark: (mark: AnnotationMark) => void;
   setMarkLabel: (id: string, label: MarkLabel) => void;
@@ -185,11 +193,12 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     activeLabel: 'reagente',
     labels: DEFAULT_LABELS,
     selectedMarkId: null,
+    selectedMarkIds: [],
 
     load: async (imageId) => {
       const app = useAppStore.getState();
       const analysis = app.analyses.find((a) => a.imageId === imageId && a.evaluatorId === app.currentUser?.id);
-      const base = { imageId, undoStack: [], redoStack: [], saveStatus: 'saved' as SaveStatus, dirty: false, draftPending: false, selectedMarkId: null, conflict: null, restoredDraft: false, loadError: null };
+      const base = { imageId, undoStack: [], redoStack: [], saveStatus: 'saved' as SaveStatus, dirty: false, draftPending: false, selectedMarkId: null, selectedMarkIds: [], conflict: null, restoredDraft: false, loadError: null };
 
       if (!analysis) {
         set({ ...base, loading: false, loadError: 'Análise não encontrada.' });
@@ -248,9 +257,41 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     setLabels: (labels) => set({ labels, activeLabel: firstActive(labels, get().activeLabel) }),
-    setTool: (tool) => set({ tool, selectedMarkId: null }),
+    setTool: (tool) => set({ tool, selectedMarkId: null, selectedMarkIds: [] }),
     setActiveLabel: (activeLabel) => set({ activeLabel }),
-    selectMark: (selectedMarkId) => set({ selectedMarkId }),
+    selectMark: (selectedMarkId) => set({ selectedMarkId, selectedMarkIds: [] }),
+    selectMarks: (ids, add) => {
+      let next = ids;
+      if (add) {
+        const { selectedMarkId, selectedMarkIds } = get();
+        const current = new Set(selectedMarkIds.length ? selectedMarkIds : selectedMarkId ? [selectedMarkId] : []);
+        for (const id of ids) {
+          if (current.has(id)) current.delete(id);
+          else current.add(id);
+        }
+        next = [...current];
+      }
+      if (next.length <= 1) set({ selectedMarkId: next[0] ?? null, selectedMarkIds: [] });
+      else set({ selectedMarkId: null, selectedMarkIds: next });
+    },
+    replaceMarks: (changed) => {
+      if (!changed.length) return;
+      const byId = new Map(changed.map((m) => [m.id, m]));
+      commit(get().marks.map((m) => {
+        const c = byId.get(m.id);
+        if (!c) return m;
+        return m.isAutoSuggested || m.origin === 'pre_anotacao' ? { ...c, isAutoSuggested: false, origin: 'pre_anotacao_editada' } : c;
+      }));
+    },
+    setMarksLabel: (ids, label) => {
+      const set_ = new Set(ids);
+      commit(get().marks.map((m) => (!set_.has(m.id) ? m : { ...m, label, ...(m.origin?.startsWith('pre_') ? { isAutoSuggested: false, origin: 'pre_anotacao_editada' as const } : {}) })));
+    },
+    removeMarks: (ids) => {
+      const set_ = new Set(ids);
+      commit(get().marks.filter((m) => !set_.has(m.id)));
+      set({ selectedMarkId: null, selectedMarkIds: [] });
+    },
 
     addMark: (mark) =>
       commit([...get().marks, { ...mark, id: newMarkId(), isAutoSuggested: false, origin: 'manual', createdAt: new Date().toISOString() }]),
