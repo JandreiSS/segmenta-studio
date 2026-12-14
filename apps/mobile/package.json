@@ -3,13 +3,13 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/inter": "^0.4.3",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo-google-fonts/manrope": "^0.4.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",
-    "@supabase/supabase-js": "^2.119.2",
-    "@tanstack/react-query": "^5.108.4",
+    "@supabase/supabase-js": "^2.120.0",
+    "@tanstack/react-query": "^5.108.7",
     "aes-js": "^3.1.2",
     "expo": "~58.0.19",
     "expo-constants": "~58.0.12",
@@ -26,7 +26,7 @@
     "expo-splash-screen": "~58.0.11",
     "expo-status-bar": "~58.0.4",
     "expo-system-ui": "~58.0.6",
-    "lucide-react-native": "^1.82.0",
+    "lucide-react-native": "^1.90.0",
     "nativewind": "^4.2.7",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -52,7 +52,7 @@
     "jest-expo": "~58.0.12",
     "tailwindcss": "^3.4.19",
     "typescript": "~6.0.3",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   },
   "scripts": {
     "start": "expo start",
