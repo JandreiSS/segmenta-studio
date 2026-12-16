@@ -8,14 +8,14 @@
     "scheme": "ki67",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "supportsTablet": true,
       "bundleIdentifier": "br.edu.utfpr.ki67"
     },
     "android": {
       "package": "br.edu.utfpr.ki67",
       "adaptiveIcon": {
-        "backgroundColor": "#00236f",
+        "backgroundColor": "#0b1f52",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
