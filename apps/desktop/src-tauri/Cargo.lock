@@ -3021,7 +3021,7 @@ dependencies = [
 
 [[package]]
 name = "segmenta-desktop"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "flate2",
  "futures-util",
